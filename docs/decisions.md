@@ -10,26 +10,66 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-### D10. How to treat frozen stretches in the reference data (open, before step 3)
-**The problem:** NESO sometimes repeats one value for minutes (Dec 2020: five stretches, up to 927 s). These are logger gaps filled with the last reading, not real grid behaviour. If the matcher treats them as data, a flat stretch can line up with any flat-ish clip.
-**Options:**
-1. Mark them missing (NaN) and skip any match position that overlaps them. Simple and honest; costs a few minutes of searchable time per month.
-2. Fill them by interpolating (drawing a straight line across). Keeps every position searchable, but invents data, and a straight line is still a fake curve to match against.
-3. Ignore them. Free, and wrong.
+### D13. One-second spikes in the reference (open, before step 3)
+Found while investigating D10: single readings 20-60 mHz away from both neighbours that snap straight back. The whole grid can't jump and return in one second (it's tied to the spinning mass of every generator), so these are probably measurement glitches. Usually 5-30 a month, but Dec 2020 has 528 and Jun 2024 has 98, in bursts (e.g. 15 Dec 2020 18:05). Related: two short holds in Mar 2020 end in a single reading of exactly 50.000 Hz, which looks like a logger default value.
+**Options:** mask them as NaN like frozen stretches (consistent with D10); smooth them with a median filter (replaces each value with the middle of its neighbours, which removes lone spikes but also blunts real fast changes); leave them, since one bad second in a 10-minute window barely moves a correlation score.
+**Not yet investigated:** how often they'd change a match. To decide with numbers at the start of step 3.
 
-**Recommendation: 1.** Invented data in the reference is the one place a forensic tool must not cheat. The cost is small: the five December stretches total 37 minutes out of 744 hours.
-**Also open inside this:** the threshold. I used 30 s because real runs almost never exceed 6 s (99.9 % of runs) and the longest normal one seen was 18 s (in 2018's coarser data). 30 s leaves margin. A 20-29 s gap would slip through; we can measure that once more months are downloaded.
+---
 
-### D11. Tests and lint before matching code (open, recommend before step 3)
-Step 1 has no tests: the scripts were checked by running them and reading the output, which is fine for one-off exploration. Step 3 (extraction and matching) is real logic where a silent bug produces a confident wrong date. **Recommendation:** add `pytest` and `ruff` (linter + formatter) at the start of step 3, and a single "check everything" command in CLAUDE.md. Not doing it now because there's nothing worth testing yet.
+## Decided 2026-11-27 (side sessions)
 
-### D12. Where reference data lives long-term (provisional, revisit at step 3)
-The spec says SQLite. Right now each month stays as the CSV NESO publishes (75-90 MB each). Options when matching needs fast loading:
-- **SQLite** (spec): one file, SQL queries by time range. Row-per-second storage is bulky (about 2.7 M rows a month) and slow to load into numpy.
-- **Parquet** (a compressed column file format): a month shrinks to a few MB and loads into pandas in well under a second. Needs `pyarrow`, a large dependency.
-- **NumPy `.npy` per month**: a start time plus an array of frequencies (one per second). Smallest code, fastest load, no new dependency. Works because the data has no gaps: second *n* of the month is element *n*.
+### D10. Frozen stretches: mask them, score on valid seconds (decided)
+**What they are:** recording faults, now proven rather than assumed. Elexon (the electricity market's settlement body) runs its own GB frequency meter. Outside the freezes it agrees with NESO to a few mHz; inside the 13 Jun 2023 freeze it shows the grid moving 200 mHz while NESO's file stays flat. Every long freeze ends with a one-second "catch-up" jump (34-149 mHz), unlike real fast events, which fall over 4-5 seconds. All 11 freezes of 30 s or more happened on weekdays and 10 of 11 in office hours, which points to activity on NESO's recording system. 7 of the 11 are in Nov-Dec 2020. NESO doesn't document them.
+**Threshold:** 15 s for 0.001 Hz data, 20 s for 2018's coarser data (was 30 s). Natural runs get about 3x rarer with each extra second up to ~12 s; from ~13-15 s the counts stop falling, which is where the second population (faults) takes over. Masking a rare natural 15 s run costs seconds; letting a fault through puts a fake shape in the reference.
+**Handling:** set frozen seconds to NaN (a "not a number" marker for missing values). Score each match position on the seconds that are valid in both curves, if at least 80 % of the window is valid. The 80 % is provisional, calibrated in step 4 from false-positive rates.
+**Options rejected:**
+- Skip every position touching a freeze: one 927 s freeze would make ~25 minutes of start times unsearchable for a 10-minute clip.
+- Fill from Elexon: no Elexon data for 2020 (the demo month), and 15 s readings are too coarse.
+- Interpolate: invents data.
+- Ignore: a fake flat line can match.
 
-**Leaning:** `.npy`, because the "no gaps, one reading per second" finding makes a timestamp column redundant. This would change the spec, so it's your call at step 3.
+**Bonus:** scoring on valid seconds also avoids a divide-by-zero, since a fully flat window has zero variation.
+**Would change if:** step 4 shows masked windows cause false positives (then raise the 80 %), or evidence shows 15-20 s runs are natural.
+**Known gap:** a 13 s hold ending in a fake 50.000 Hz reading slips under 15 s; see D13.
+**Wins:** an assumption became evidence; the threshold was too loose by half. **Loss:** the 2020 freezes can't be cross-checked directly (no Elexon data that year), so they rest on the same signature as the checked 2022-2023 ones. Another source (Kruse et al.'s frequency database) treats constant stretches of 1 minute or more as corrupt; from a search excerpt only, not read in full.
+
+### D11. Tests and lint: pytest + ruff now (decided)
+**Why tests at all:** DSP bugs rarely crash; they give a plausible number, which here is a confident wrong date. Likely ones in step 3: time-stamping a window at its start instead of its centre (a constant offset), Hz vs mHz or samples vs seconds, the sign of the correlation lag, FFT frequency resolution, time zone regressions. Tests that fit:
+- Synthetic known-answer tests: fake hum cut from a known point; the match must land within ±1 s.
+- Property tests: shift the clip by k seconds and the answer moves by k.
+- Real-clip regression tests (step 5).
+
+**Linter vs formatter vs tests:** a linter (`ruff check`) reads code without running it and flags likely mistakes. A formatter (`ruff format`) rewrites layout only. Tests check answers. Only tests catch wrong answers.
+**When:** now, not "start of step 3" as first written. The D10 masking code is real logic and gets the first real test. **That original timing was a mistake on my part.**
+**Tools (vetted on PyPI):** pytest 9.2.0, ruff 0.17.6 (replaces flake8, black and isort). Deferred:
+- `hypothesis` (property-based tests): when step 3-4 needs it.
+- CI (GitHub Actions, free for public repos): with the first real test.
+- A type checker (mypy 2.4.1 if any): types can't see unit or offset bugs (everything is "float array"), and pandas typing is noisy. Revisit at the end of step 3.
+
+**Check command:** `uv run ruff check && uv run ruff format --check && uv run pytest`. The three scripts were reformatted once (layout only) and re-run with identical results.
+**Small mistake:** the first config comment assumed ruff's old default rules; ruff 0.17 enables far more by default. Caught with `--show-settings`.
+
+### D12. Reference storage: one `.npy` per month, float32, NaN = missing (decided; changes the spec)
+**Layout:** `data/reference/<grid>/YYYY-MM.npy`. Element 0 is 00:00:00 UTC on the 1st; element n is n seconds later. The start time comes from the file name.
+**Measured on Dec 2020** (warm cache):
+
+| Option | Size | Load a month |
+|---|---|---|
+| CSV as published | 74.7 MB | 509 ms |
+| **`.npy` float32 (chosen)** | **10.7 MB** | **0.5 ms** (1 hour via memory-mapping: 0.1 ms) |
+| `.npz` compressed | 2.2 MB | 6 ms |
+| Parquet (needs pyarrow, ~130 MB dependency) | 3-11 MB | 5-12 ms |
+| SQLite, row per second (the spec's choice) | 51.2 MB | 548 ms |
+
+**Why:** the data has no gaps, so an array position *is* a time, and a time column is redundant. SQLite was 5x bigger and ~1,000x slower to bulk-load, which is what matching does, and gives no extra ability. No new dependency.
+**Dtype:**
+- float32 (32-bit decimal number) is accurate to 2 µHz, 500x finer than NESO's 0.001 Hz steps. Every value round-trips exactly, checked on the whole month.
+- Integer millihertz would be smaller and also lossless, but integers can't hold NaN, so missing seconds would need a fake value like 0 that something eventually treats as real.
+
+**Cost and guard:** this relies on no gaps. Ingest must place each value at its UTC second, fill holes with NaN, and fail loudly if the row count isn't days × 86,400. It must never just append rows.
+**Would change if:** a future grid logs at irregular times, or disk space gets tight (switch to `.npz`).
+**Loss:** my first question to you was too dense (a table plus jargon). Leading with "position = time" worked.
 
 ---
 
@@ -64,6 +104,7 @@ Not just December 2020: also March and October 2020 (clock changes, needed for t
 
 ### D7. NESO timestamps are UTC (decided, with evidence)
 Evidence and limits are in the journal's step 1 log entry. In code: files with an offset (`+0100`) are converted to UTC; files without one are read as UTC. The one thing not proven is that offset-free files aren't on some other fixed offset. The known-time clips in step 5 are the independent check.
+**Update (D10 session):** 2015-2017 files carry `+0100`/`+0000` offsets like 2018-2019. 2014 files are different: day-first dates with no offset (`01/06/2014 01:00:00` is 1 June), and June starts at 01:00, which suggests UK local time. pandas guessing the format reads it as 6 January, so 2014 needs its own parser and a clock-change check before use. 2014-2017 values move in 0.001 Hz steps; only 2018 is coarser.
 
 ### D8. Scripts in `scripts/`, not in the package yet (provisional, revisit at step 3)
 The download, inspection and plot code lives in `scripts/` as standalone files, not inside `src/enfmatch/`. They're one-off exploration tools, and putting them in the package now would mean designing an API before knowing what the matcher needs. When the CLI needs to fetch data itself (`enfmatch fetch 2020-12`), the downloader moves into the package.

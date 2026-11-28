@@ -21,7 +21,7 @@ The owner is new to DSP, so the project is also a guided course: each concept (s
 | Media | Owner downloads clips into `data/samples/` | Owner's call |
 | Ground truth | Owner is US-based, so UK known-time clips come from archives with reliable timestamps (e.g. parliamentlive.tv) | Can't record UK hum locally |
 | Python | 3.12 via `uv` (system Python is 3.9) | Current numpy/scipy; reproducible lockfile |
-| Storage | SQLite, one table per grid, timestamps in UTC | Brief; one file, no server |
+| Storage | One NumPy `.npy` file per grid per month (`data/reference/<grid>/YYYY-MM.npy`), float32 Hz, NaN = missing, element 0 = 00:00:00 UTC on the 1st | Changed from SQLite 2026-11-27 (decision D12): the data has no gaps, so array position is time; 0.5 ms to load a month vs 548 ms for SQLite rows; no new dependency |
 
 ## Demo (replaces the brief's real-vs-fake demo)
 One real known-time clip (Downing Street rehearsal, 22 Dec 2020, if the hum is there; otherwise a Parliament clip), shown three ways:
@@ -38,6 +38,6 @@ One real known-time clip (Downing Street rehearsal, 22 Dec 2020, if the hum is t
 The owner estimates about 1 day of focused work. Realistic split: the code is roughly 1 day; the evidence (running the synthetic suite, finding and grading real clips, demo video, README) and learning the DSP will take longer. Plan in sessions, not a deadline.
 
 ## Open risks
-- NESO timestamp time zone (UTC vs BST) is unverified; check in step 1.
+- ~~NESO timestamp time zone~~: answered in step 1, UTC (decision D7).
 - Studio audio in the Downing Street clip may have filtered out the hum.
 - Platform re-encoding (YouTube/X) may weaken the hum in downloaded clips.

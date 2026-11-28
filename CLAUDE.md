@@ -23,9 +23,10 @@ Teach through the decisions, not through exercises: don't hand the owner code to
 
 ## Commands
 - Environment: Python 3.12 via `uv` (system Python is 3.9). `uv run ...`
-- Check everything: (not set up yet; add here once tests exist)
+- Check everything: `uv run ruff check && uv run ruff format --check && uv run pytest` (fix layout with `uv run ruff format`).
 - Reference data: `uv run scripts/download_neso.py 2020-12` (or `--list`), then `uv run scripts/inspect_neso.py data/reference/uk/f-2020-12.csv` and `uv run scripts/plot_day.py 2020-12-22`.
-- NESO timestamps: 2018 and 2019 files carry a `+0100`/`+0000` offset (2014-2017 not checked yet); 2020 onward have none and are UTC. Frozen stretches (same value for 30 s or more) are logger gaps, not data.
+- NESO timestamps: 2015-2019 files carry a `+0100`/`+0000` offset; 2020 onward have none and are UTC; 2014 is day-first with no offset (probably UK local, unverified). Frozen stretches (same value for 15 s or more, 20 s in 2018) are recording faults: mask as NaN (D10).
+- Decisions live in `docs/decisions.md` (D1, D2, ...). Reference storage target: `data/reference/<grid>/YYYY-MM.npy`, float32, NaN = missing (D12).
 
 ## Conventions
 - Timestamps are UTC everywhere internally.

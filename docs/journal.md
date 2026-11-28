@@ -5,15 +5,22 @@ The project's running record: where things stand, what happened, what we found, 
 ## Where things stand
 _Rewritten each session. Last updated 2026-11-27._
 
-> **Needs your call before step 3** (details and recommendations in [decisions.md](decisions.md)):
-> - **D10. Frozen stretches:** mark them missing and skip them (recommended), fill them in, or ignore them.
-> - **D11. Tests and lint:** add `pytest` + `ruff` at the start of step 3 (recommended).
-> - **D12. Storage:** the spec says SQLite; I lean toward one NumPy array per month, since the data has no gaps. That would change the spec.
+> **Needs your call before step 3** (details in [decisions.md](decisions.md)):
+> - **D13. One-second spikes:** lone readings 20-60 mHz off that snap back (528 in Dec 2020). Mask, median-filter, or leave? To decide with numbers at the start of step 3.
 
-- **Phase:** Great Britain MVP, step 1 done; step 2 next.
-- **Done:** brief, spec, public repo, MIT license. `uv` project (Python 3.12; numpy, pandas, matplotlib). Scripts: `download_neso.py` (fetch months), `inspect_neso.py` (quality checks), `plot_day.py` (one-day plot). NESO time zone answered: **UTC** (evidence in the 2026-11-27 log entry).
-- **Next:** step 2, run Heaton's enf-matching end to end as a benchmark. Then the three calls above before step 3.
-- **Open questions:** whether the Downing Street clip still has hum after studio processing and YouTube re-encoding, and at what UTC time it was recorded (22 Dec has a 38 s frozen stretch at 14:30:05). Time zone and resolution of the 2014-2017 files (not checked yet).
+- **Phase:** Great Britain MVP, step 1 done; D10-D12 decided; step 2 next.
+- **Done:**
+  - Brief, spec, public repo, MIT license.
+  - `uv` project (Python 3.12; numpy, pandas, matplotlib; dev: pytest, ruff).
+  - Scripts: `download_neso.py`, `inspect_neso.py`, `plot_day.py`.
+  - NESO time zone: **UTC** (D7).
+  - Frozen stretches proven to be recording faults; they'll be masked (D10).
+  - Tests and lint set up with one check command (D11).
+  - Storage: one `.npy` per month, which replaces SQLite in the spec (D12).
+- **Next:** step 2, run Heaton's enf-matching end to end as a benchmark.
+- **Open questions:**
+  - Does the Downing Street clip still have hum after studio processing and YouTube re-encoding, and at what UTC time was it recorded? (22 Dec has a 38 s freeze at 14:30:05.)
+  - 2014 files use day-first dates with no offset, probably UK local time; unverified.
 
 ## Build order (from the spec)
 1. [x] Reference data: download, check time zone, plot a day
@@ -26,6 +33,25 @@ _Rewritten each session. Last updated 2026-11-27._
 
 ## Log
 Newest first. Each entry: goal, what happened, wins, losses and mistakes, and which decisions were made (full reasoning in [decisions.md](decisions.md)).
+
+### 2026-11-27: Three open decisions settled (D10-D12)
+**Goal:** settle the three calls step 1 left open, each in its own session so you could talk each one through. Full reasoning and numbers are in [decisions.md](decisions.md).
+
+**What happened**
+- **D10, frozen stretches:** proved they're recording faults using an independent meter (Elexon's). Surveyed 17 months from 2014-2026: 11 freezes of 30 s or more, all on weekdays, 10 in office hours, 7 of them in Nov-Dec 2020. Lowered the threshold from 30 s to 15 s (20 s for 2018). Decision: mark them missing and score matches on the valid seconds only.
+- **D11, tests and lint:** you asked "why?". The answer: DSP bugs give plausible wrong numbers instead of crashing. Set up pytest and ruff now, reformatted the three scripts once (layout only, same output after), and added a single check command. CI, property tests and a type checker are deferred, each with a trigger.
+- **D12, storage:** measured five storage formats on the real December file. Chose one float32 `.npy` per month. The spec's SQLite was 5x bigger and ~1,000x slower to load. Spec updated.
+
+**Wins**
+- D10 turned an assumption into evidence, and found the 30 s threshold was too loose by half.
+- D12 rests on measurements, and the precision check (float32 loses nothing at NESO's resolution) was done on every value, not reasoned about.
+- Side findings worth having: 2015-2017 timestamps carry offsets; 2014 uses a different date format; one-second spikes are a separate problem (new open decision D13).
+
+**Losses and mistakes**
+- My step 1 recommendations were wrong twice: the 30 s threshold was too loose, and "tests at the start of step 3" was too late once D10 became real logic. That's the reason to put a recommendation through a proper look before accepting it.
+- The D12 session's first question to you was too dense; it had to re-ask in plain terms.
+- No Elexon data exists for 2020, so the demo month's freezes are judged by signature, not cross-checked.
+- One survey parsed 2014 dates wrongly (pandas guessed the format). It didn't affect the run-length counts, but it's a live trap for ingest.
 
 ### 2026-11-27: Reference data (build step 1)
 **Goal:** get Great Britain's grid frequency log, find out what time zone it's in, check it's clean, and look at one day, before writing any matching code.
@@ -80,6 +106,12 @@ _Measured numbers go here as they come in: accuracy tables, demo outcomes, failu
 
 December 2020 frozen stretches ≥ 30 s (UTC): 8 Dec 13:16:10 (516 s), 14 Dec 10:55:23 (348 s), 14 Dec 11:37:09 (927 s), 17 Dec 15:09:36 (400 s), 22 Dec 14:30:05 (38 s).
 
+### Frozen-stretch survey (D10, 2026-11-27)
+17 months sampled, 2014-2026. Freezes of 30 s or more: 11 in total, all on weekdays, 10 of 11 between 08:30 and 17:30 UTC. Nov 2020: 3; Dec 2020: 5; Mar 2020, Jun 2022 and Jun 2023: 1 each; none in the other 12 months. Worst month (Dec 2020): 2,229 s masked at the 15 s threshold, 0.08 % of the month. Independent check (13 Jun 2023 freeze, 481 s): NESO and Elexon agree to a median 3 mHz outside the freeze and differ by a median 107 mHz inside it.
+
+### Storage benchmark (D12, Dec 2020, warm cache)
+`.npy` float32: 10.7 MB, 0.5 ms to load a month. CSV: 74.7 MB, 509 ms. SQLite with one row per second: 51.2 MB, 548 ms.
+
 ## What I've learned
 _Concepts in my own words, added as they come up._
 
@@ -90,4 +122,10 @@ _Concepts in my own words, added as they come up._
 - **Resolution (quantisation):** the smallest step a value can move in. NESO rounds to 0.001 Hz (0.0025 Hz in 2018), so the curve is a staircase up close, and changes smaller than a step are invisible.
 - **Exploratory data analysis (EDA):** look at data before using it: count rows, check for gaps and duplicates, check the range, plot it. Here it found a format change, a resolution change, and frozen stretches that would have quietly hurt matching.
 - **Naive vs aware timestamps:** a "naive" time like `2020-10-25 01:30` has no zone, so it means nothing on its own. Decide the zone once when reading data, convert to UTC, and keep everything aware after that.
+- **Independent cross-check:** when one data source looks wrong, compare it with a second source that measures the same thing. Where they agree, the odd stretch is believable; where they disagree, one is broken. Elexon vs NESO settled D10.
+- **Masking (NaN):** mark bad values as "not a number" rather than deleting or inventing them. Calculations then have to say what to do with gaps, which keeps the choice deliberate.
+- **Linter vs formatter vs tests:** a linter flags likely mistakes without running code, a formatter fixes layout only, and tests check answers. Only tests catch a wrong date.
+- **Known-answer (synthetic) tests:** build a fake input whose correct answer you already know, run the code, and check it gets that answer. That's the main way to test signal-processing code.
+- **Position as time:** when samples come at a fixed rate with no gaps, an item's index tells you its time (start + index × interval), so you don't need to store a time for every reading.
+- **float32 vs float64:** a 32-bit decimal number has about 7 significant digits, enough to hold 50.123 Hz exactly at 0.001 Hz steps, in half the space of float64.
 - **Git history rewrites:** a commit's ID is a hash of its content and its parent's ID, so editing an old commit changes every commit after it, which is why it needs a force push.
