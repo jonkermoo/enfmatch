@@ -21,6 +21,10 @@ Teach through the decisions, not through exercises: don't hand the owner code to
 - List decisions that need the owner's call at the top of **Where things stand**, with a recommendation.
 - When the owner's choice (or the spec's) has a better alternative, say so with the reason, then follow their call.
 
+## How we work
+- One build step per session (keeps the history easy to follow). Side questions within a step can get their own sessions; the step's session merges their results into the docs.
+- Third-party code without a license (e.g. Heaton's enf-matching) is cloned outside the repo, in `../third_party/`, and never copied in.
+
 ## Commands
 - Environment: Python 3.12 via `uv` (system Python is 3.9). `uv run ...`
 - Check everything: `uv run ruff check && uv run ruff format --check && uv run pytest` (fix layout with `uv run ruff format`).

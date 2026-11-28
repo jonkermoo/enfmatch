@@ -17,7 +17,7 @@ _Rewritten each session. Last updated 2026-11-27._
   - Frozen stretches proven to be recording faults; they'll be masked (D10).
   - Tests and lint set up with one check command (D11).
   - Storage: one `.npy` per month, which replaces SQLite in the spec (D12).
-- **Next:** step 2, run Heaton's enf-matching end to end as a benchmark.
+- **Next:** step 2 in its own session: run Heaton's enf-matching end to end as a benchmark. Start from the "Step 2 scouting" log entry below.
 - **Open questions:**
   - Does the Downing Street clip still have hum after studio processing and YouTube re-encoding, and at what UTC time was it recorded? (22 Dec has a 38 s freeze at 14:30:05.)
   - 2014 files use day-first dates with no offset, probably UK local time; unverified.
@@ -33,6 +33,24 @@ _Rewritten each session. Last updated 2026-11-27._
 
 ## Log
 Newest first. Each entry: goal, what happened, wins, losses and mistakes, and which decisions were made (full reasoning in [decisions.md](decisions.md)).
+
+### 2026-11-27: Step 2 scouting (paused, continues in its own session)
+Started step 2, then stopped: from now on each build step gets its own session. What was found, so the next session doesn't redo it:
+- **Repo:** [robert/enf-matching](https://github.com/robert/enf-matching). One commit (2022-09), 262-line `main.py`, 103 stars.
+- **No license.** By default that means we may read and run it, but not copy its code into our MIT repo. So it's cloned *outside* the repo, at `/Users/larptop/Developer/projects/third_party/enf-matching`, and used only as a benchmark to compare answers. This needs recording as a decision (D14) in the step 2 session.
+- **Its method** (useful to compare with ours in step 3):
+  1. A Butterworth bandpass filter (keeps only frequencies near 50 Hz or a harmonic), order 10.
+  2. An STFT (short-time Fourier transform: frequency content over time) with 16 s windows stepped every 1 s.
+  3. Picks the strongest frequency in each window, refined with quadratic peak interpolation.
+  4. Slides the clip along the reference and scores each position with Pearson correlation (PMCC).
+
+  It doesn't handle missing values, so NaN in the reference (D10) would break its scoring.
+- **Its example:** two WAV files from the ENF-WHU dataset (a Chinese grid, not GB), downloaded by `bin/download-example-files` with curl. Expected output: "True value is 71458", best prediction about 71460.
+- **Watch out:**
+  - Its pinned dependencies are from 2022 (numpy 1.23, scipy 1.9, matplotlib 3.5), which probably won't install on Python 3.12. It needs its own environment, likely an older Python via `uv`, kept apart from ours.
+  - Its built-in GB download uses an old National Grid ESO address and only `fnew-` file names, so it won't work as is. Feed it our NESO data instead.
+  - Its time stamps are window-start positions, worth checking against the "half-window offset" bug D11 warned about.
+- Nothing run yet; no repo changes besides this entry.
 
 ### 2026-11-27: Three open decisions settled (D10-D12)
 **Goal:** settle the three calls step 1 left open, each in its own session so you could talk each one through. Full reasoning and numbers are in [decisions.md](decisions.md).
