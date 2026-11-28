@@ -1,0 +1,34 @@
+# Runs the project's check command on every push and pull request (D23).
+# Third-party actions are pinned to a full commit SHA, not a tag: a tag can be
+# moved to point at different code, a SHA can't. The comment says which
+# release each SHA is, so updates are readable.
+name: check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read  # the job only reads the code; it can't push or comment
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false  # don't leave a token in .git/config
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        with:
+          version: "0.13.10"  # same as local; uv_build needs 0.13.x
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install from the lockfile
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check
+      - name: Format
+        run: uv run ruff format --check
+      - name: Tests (NESO-based ones skip here: reference data isn't committed, D21)
+        run: uv run pytest
