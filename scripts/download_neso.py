@@ -86,7 +86,11 @@ def main(argv: list[str] | None = None) -> int:
     available = list_months()
     if args.list:
         print(f"{len(available)} months: {min(available)} to {max(available)}")
-        missing = [m for m in _every_month(min(available), max(available)) if m not in available]
+        missing = [
+            m
+            for m in _every_month(min(available), max(available))
+            if m not in available
+        ]
         if missing:
             print("missing:", ", ".join(missing))
         return 0

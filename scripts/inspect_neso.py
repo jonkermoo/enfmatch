@@ -59,13 +59,27 @@ def report(path: Path) -> None:
     print(f"  header: {list(df.columns)}   offsets in timestamps: {has_offset}")
     print(f"  first row: {df['dtm'].iloc[0]!r} -> {first}")
     print(f"  last row:  {df['dtm'].iloc[-1]!r} -> {last}")
-    print(f"  rows: {len(df):,}   seconds spanned: {expected:,}   UTC days: {expected / 86400:g}")
-    print(f"  duplicate times: {dups}   steps <= 0 s: {backwards}   gaps: {len(gaps)}"
-          + (f" (missing {int(gaps.sum() - len(gaps)):,} s, largest {gaps.max():.0f} s)" if len(gaps) else ""))
+    print(
+        f"  rows: {len(df):,}   seconds spanned: {expected:,}   UTC days: {expected / 86400:g}"
+    )
+    print(
+        f"  duplicate times: {dups}   steps <= 0 s: {backwards}   gaps: {len(gaps)}"
+        + (
+            f" (missing {int(gaps.sum() - len(gaps)):,} s, largest {gaps.max():.0f} s)"
+            if len(gaps)
+            else ""
+        )
+    )
     print(f"  missing values: {int(df['f'].isna().sum())}")
-    print(f"  f: min {np.nanmin(f):.3f}  max {np.nanmax(f):.3f}  mean {np.nanmean(f):.4f}  std {np.nanstd(f):.4f} Hz")
-    print(f"  outside 49.8-50.2 Hz (operational limits): {np.mean((f < 49.8) | (f > 50.2)):.4%} of seconds")
-    print(f"  smallest non-zero change: {nonzero.min():.4f} Hz   decimals seen: {df['f'].astype(str).str.split('.').str[1].str.len().max()}")
+    print(
+        f"  f: min {np.nanmin(f):.3f}  max {np.nanmax(f):.3f}  mean {np.nanmean(f):.4f}  std {np.nanstd(f):.4f} Hz"
+    )
+    print(
+        f"  outside 49.8-50.2 Hz (operational limits): {np.mean((f < 49.8) | (f > 50.2)):.4%} of seconds"
+    )
+    print(
+        f"  smallest non-zero change: {nonzero.min():.4f} Hz   decimals seen: {df['f'].astype(str).str.split('.').str[1].str.len().max()}"
+    )
     print(f"  longest run of an unchanged value: {longest_constant_run(f)} s")
     clock_change(df, t)
 

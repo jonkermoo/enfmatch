@@ -36,7 +36,9 @@ def load_day(day: pd.Timestamp) -> pd.Series:
     return s[day.strftime("%Y-%m-%d")]
 
 
-def frozen_runs(s: pd.Series, min_len: int = 30) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+def frozen_runs(
+    s: pd.Series, min_len: int = 30
+) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
     """Stretches where the value doesn't change for min_len seconds or more."""
     run_id = (s.diff() != 0).cumsum()
     runs = s.groupby(run_id).agg(lambda x: (x.index[0], x.index[-1], len(x)))
@@ -56,7 +58,9 @@ def style(ax: plt.Axes) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("day", help="UTC date, YYYY-MM-DD")
-    p.add_argument("--zoom", default="14:28", help="UTC start time of the close-up, HH:MM")
+    p.add_argument(
+        "--zoom", default="14:28", help="UTC start time of the close-up, HH:MM"
+    )
     p.add_argument("--minutes", type=int, default=4, help="length of the close-up")
     args = p.parse_args()
 
@@ -72,15 +76,26 @@ def main() -> None:
     top.plot(s.index, s.to_numpy(), color=SERIES, linewidth=0.6)
     top.axhline(50, color=MUTED, linewidth=0.8, linestyle=(0, (4, 3)))
     top.axvspan(zoom.index[0], zoom.index[-1], color=GRID, alpha=0.9, zorder=0)
-    top.set_title(f"GB grid frequency, {day:%a %d %b %Y} (UTC), one reading per second",
-                  loc="left", color=INK, fontsize=12)
+    top.set_title(
+        f"GB grid frequency, {day:%a %d %b %Y} (UTC), one reading per second",
+        loc="left",
+        color=INK,
+        fontsize=12,
+    )
     top.set_ylabel("Hz", color=MUTED)
     top.xaxis.set_major_locator(mdates.HourLocator(byhour=range(0, 24, 3), tz="UTC"))
     top.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M", tz="UTC"))
     top.set_xlim(s.index[0], s.index[-1])
-    top.annotate("50 Hz nominal", (s.index[-1], 50), xytext=(-4, 4), textcoords="offset points",
-                 ha="right", color=MUTED, fontsize=9,
-                 bbox=dict(facecolor="white", edgecolor="none", pad=1.5))
+    top.annotate(
+        "50 Hz nominal",
+        (s.index[-1], 50),
+        xytext=(-4, 4),
+        textcoords="offset points",
+        ha="right",
+        color=MUTED,
+        fontsize=9,
+        bbox={"facecolor": "white", "edgecolor": "none", "pad": 1.5},
+    )
     style(top)
 
     bottom.step(zoom.index, zoom.to_numpy(), where="mid", color=SERIES, linewidth=1.2)
@@ -89,11 +104,22 @@ def main() -> None:
         if b >= zoom.index[0] and a <= zoom.index[-1]:
             bottom.axvspan(a, b, color=FLAG, alpha=0.15, zorder=0)
             n = int((b - a).total_seconds()) + 1
-            bottom.annotate(f"value frozen for {n} s\n(likely a logger gap, filled)", (a, zoom.max()),
-                            xytext=(4, -4), textcoords="offset points", va="top", color=INK, fontsize=9)
-    bottom.set_title(f"Close-up {z0:%H:%M}-{z0 + pd.Timedelta(minutes=args.minutes):%H:%M} UTC: "
-                     "each dot is one reading; values move in 0.001 Hz steps",
-                     loc="left", color=INK, fontsize=11)
+            bottom.annotate(
+                f"value frozen for {n} s\n(likely a logger gap, filled)",
+                (a, zoom.max()),
+                xytext=(4, -4),
+                textcoords="offset points",
+                va="top",
+                color=INK,
+                fontsize=9,
+            )
+    bottom.set_title(
+        f"Close-up {z0:%H:%M}-{z0 + pd.Timedelta(minutes=args.minutes):%H:%M} UTC: "
+        "each dot is one reading; values move in 0.001 Hz steps",
+        loc="left",
+        color=INK,
+        fontsize=11,
+    )
     bottom.set_ylabel("Hz", color=MUTED)
     bottom.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M:%S", tz="UTC"))
     style(bottom)
@@ -102,8 +128,15 @@ def main() -> None:
     out = ROOT / "out" / f"frequency-{day:%Y-%m-%d}.png"
     out.parent.mkdir(exist_ok=True)
     fig.savefig(out, dpi=150)
-    print(f"saved {out.relative_to(ROOT)}; frozen runs >= 30 s that day: "
-          + (", ".join(f"{a:%H:%M:%S} ({int((b - a).total_seconds()) + 1} s)" for a, b in flags) or "none"))
+    print(
+        f"saved {out.relative_to(ROOT)}; frozen runs >= 30 s that day: "
+        + (
+            ", ".join(
+                f"{a:%H:%M:%S} ({int((b - a).total_seconds()) + 1} s)" for a, b in flags
+            )
+            or "none"
+        )
+    )
 
 
 if __name__ == "__main__":
