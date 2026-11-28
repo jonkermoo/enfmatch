@@ -3,11 +3,16 @@
 The project's running record: where things stand, what happened, what we found, and what I learned. Updated at the end of every working session. Every choice and its reasoning is in [decisions.md](decisions.md).
 
 ## Where things stand
-_Rewritten each session. Last updated 2026-11-28 (end of step 4)._
+_Rewritten each session. Last updated 2026-11-28 (step 5 started, waiting for clips)._
 
-> **Nothing needs your call right now.** D28 decided: "confident" stays at 1 % false matches per month searched; re-decide with a bigger measurement before the README (step 7).
+> **Needs your call (step 5):**
+> - **D30, which real clips.** Recommendation: four Parliament sittings from parliamentlive.tv, all in months we already have NESO data for. The Downing Street video is ~40 s with no known time of day, so it can't be graded or be confident.
+> - **D31, Parliament's "don't alter the audio" terms vs step 6's splice demo.** Recommendation: splice only in analysis, publish only the tool's output and charts.
+> - **Then download the clips** (list in step 5's session report; media stays in `data/samples/`, never committed).
+>
+> D28 decided: "confident" stays at 1 % false matches per month searched; re-decide with a bigger measurement before the README (step 7).
 
-- **Phase:** Great Britain MVP, step 4 done; step 5 next.
+- **Phase:** Great Britain MVP, step 4 done; step 5 in progress (clips chosen, waiting for downloads).
 - **Done:**
   - Brief, spec, public repo, MIT license. `uv` project (Python 3.12; numpy, pandas, matplotlib, scipy; dev: pytest, ruff). CI runs the check command on every push (D23).
   - Step 1: NESO data, UTC (D7), frozen stretches (D10), tests and lint (D11), one `.npy` per month (D12).

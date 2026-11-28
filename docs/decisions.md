@@ -10,7 +10,26 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-Nothing right now.
+### D30. Step 5's real clips: four Parliament recordings; the Downing Street video is not one of them (open, step 5)
+**What a graded clip needs:** UK audio, at least 5 minutes (step 4: under 2 minutes is never confident, 5+ minutes is reliable), a start time known to a few seconds in UTC, and a month NESO publishes (2014-01 to 2026-10).
+**The spec's demo candidate fails two of those.** The leaked Downing Street rehearsal (22 Dec 2020) is about 40 seconds as published, and no source gives the time of day it was filmed, only the date. Under D27 a 40 s clip can never be "confident", and with no known time it can't be graded either.
+**Parliament archives fit.** parliamentlive.tv keeps every sitting since Dec 2007. Its download form takes a start and end time and emails a link to an audio-only file. The site stores times in UTC (checked: the 17 Jun 2026 Commons sitting ends at `18:34:21Z`, shown as 7.34pm BST), so the true start is the time asked for, give or take however the server cuts the file. That cut is measured, not assumed: if all four clips land off by the same few seconds, that's the download, not the matcher.
+**Options:**
+- **A. Four Parliament clips, all in months we already have** (recommended). Four different rooms and audio chains: a 2020 hybrid committee (witnesses on video calls), the Commons chamber, the Lords chamber, a Commons committee room. One 2020 GMT clip and three BST ones, so a one-hour time-zone mistake would show up. No new NESO downloads. A fifth clip covers the 38 s NESO freeze on 22 Dec 2020 at 14:30:05, to test masked seconds on real audio.
+- **B. Parliament plus a non-Parliament source** (e.g. a UK livestream recording, whose start time the platform records). More varied audio, but its start time is less certain (stream delay of several seconds) and it needs a download tool we don't have yet.
+- **C. Keep trying Downing Street as the demo.** It can't be graded and can't be confident; it would only show "no confident match".
+
+**Recommendation:** A. Try the Downing Street video only as a curiosity if you already have it (search 22 Dec 2020 only, expect "no confident match"). The demo (step 6) moves to whichever Parliament clip has the clearest hum, as the spec already allows ("otherwise a Parliament clip").
+**Risk:** Parliament's broadcast audio is professional (good microphones, digital mixing) and may carry little hum. If none of the four has usable hum, that's a real result to report, and B becomes the fallback.
+
+### D31. Parliament's terms forbid altering their audio: what that means for the splice demo (open, matters at step 6 but shapes step 5's choice)
+The download form's terms say you may not "alter the video or audio of the recording in any way" and may not use it for satire or entertainment. Step 6's third demo is a spliced clip.
+**Options:**
+- **A. Splice only in analysis; publish only the results** (recommended). The splice is made in memory or in the gitignored `data/samples/` folder, never shared. The README and demo video show the tool's output and charts (which segments matched which times), plus a link to the original sitting. The terms cover reproducing the material, and this reproduces nothing altered.
+- **B. Do the splice demo on a different, openly licensed recording** (e.g. a Creative Commons one), keeping Parliament for the match and wrong-date demos. Cleaner legally, but needs a second known-time source with hum, which is the hard part.
+- **C. Ask Parliament's broadcasting unit for permission.** Slow and uncertain.
+
+**Recommendation:** A, and don't publish any Parliament audio in the demo video beyond what the terms allow unaltered (a short unaltered excerpt with the source named). I'm not a lawyer; if you want certainty, B.
 
 ---
 
