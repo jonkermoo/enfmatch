@@ -7,7 +7,7 @@ _Rewritten each session. Last updated 2026-11-28 (step 5 started, waiting for cl
 
 > **Needs your call (step 5):**
 > - **D30, which real clips.** Recommendation: four Parliament sittings from parliamentlive.tv, all in months we already have NESO data for. The Downing Street video is ~40 s with no known time of day, so it can't be graded or be confident.
-> - **D31, Parliament's "don't alter the audio" terms vs step 6's splice demo.** Recommendation: splice only in analysis, publish only the tool's output and charts.
+> - **D31, Parliament's licence vs step 6's splice demo.** The full licence allows use only for reporting on Parliament and forbids any editing. Recommendation: never alter or publish the audio; for the splice demo, join the hum curves extracted from two unaltered clips instead of splicing audio.
 > - **Then download the clips** (list in step 5's session report; media stays in `data/samples/`, never committed).
 >
 > D28 decided: "confident" stays at 1 % false matches per month searched; re-decide with a bigger measurement before the README (step 7).

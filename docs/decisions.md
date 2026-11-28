@@ -22,14 +22,26 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 **Recommendation:** A. Try the Downing Street video only as a curiosity if you already have it (search 22 Dec 2020 only, expect "no confident match"). The demo (step 6) moves to whichever Parliament clip has the clearest hum, as the spec already allows ("otherwise a Parliament clip").
 **Risk:** Parliament's broadcast audio is professional (good microphones, digital mixing) and may carry little hum. If none of the four has usable hum, that's a real result to report, and B becomes the fallback.
 
-### D31. Parliament's terms forbid altering their audio: what that means for the splice demo (open, matters at step 6 but shapes step 5's choice)
-The download form's terms say you may not "alter the video or audio of the recording in any way" and may not use it for satire or entertainment. Step 6's third demo is a spliced clip.
-**Options:**
-- **A. Splice only in analysis; publish only the results** (recommended). The splice is made in memory or in the gitignored `data/samples/` folder, never shared. The README and demo video show the tool's output and charts (which segments matched which times), plus a link to the original sitting. The terms cover reproducing the material, and this reproduces nothing altered.
-- **B. Do the splice demo on a different, openly licensed recording** (e.g. a Creative Commons one), keeping Parliament for the match and wrong-date demos. Cleaner legally, but needs a second known-time source with hum, which is the hard part.
-- **C. Ask Parliament's broadcasting unit for permission.** Slow and uncertain.
+### D31. Parliament's licence: never alter their audio, never publish it; the splice demo joins ENF curves instead (open, matters at step 6 but shapes step 5)
+**What the licence says.** The download form summarises it; the full [Downloading and Sharing Terms and Conditions](https://www.parliament.uk/site-information/copyright-parliament/pru-licence-agreements/downloading--sharing-terms--conditions/) are stricter:
+- 1.1: the material may be used **only to make a fair and accurate report of parliamentary proceedings**. Dating a recording by its hum is not that.
+- 2.1: you may not "edit, alter, add to, distort, or digitally manipulate the material in any way", except to select excerpts; and not reproduce it out of context.
+- 1.5: no corporate, commercial or professional use without written consent.
 
-**Recommendation:** A, and don't publish any Parliament audio in the demo video beyond what the terms allow unaltered (a short unaltered excerpt with the source named). I'm not a lawyer; if you want certainty, B.
+Parliament's other licences (on the same site) are for broadcasters and publishers and need an organisation name; they don't fit a personal project.
+
+**What that means here.** Downloading a sitting to analyse it privately isn't a report of proceedings either, so the licence doesn't clearly cover it. What would cover it is copyright law, not the licence: UK law allows copies made for computational analysis in non-commercial research by someone with lawful access, and a contract can't override that (Copyright, Designs and Patents Act 1988, s29A); in the US, fair use. Both stop at analysis: neither lets us publish the audio, altered or not. Not legal advice.
+
+**So, whatever the demo:** the audio stays in the gitignored `data/samples/`, is never edited, and is never published (no Parliament sound or picture in the README or demo video). We publish only what the tool computes (ENF curves, scores, charts) and a link to the sitting on parliamentlive.tv. Your instinct to not alter the audio fits the licence's wording, and nothing in the plan needs to.
+
+**The splice demo without altering any audio. Options:**
+- **A. Join the ENF curves, not the audio** (recommended). Extract the hum curve from two unaltered clips recorded at different times, join the curves, and show the tool finding two segments that match two different times. Honest limit: a real audio splice also has one 16 s window straddling the cut, giving a few garbled readings. The synthetic suite can show that part on audio we own.
+- **B. Splice our own synthetic audio** (hum built from NESO data plus noise; NESO's Open Data Licence allows adapting its data). Fully ours, but not real audio, so it adds little beyond step 4.
+- **C. A Creative Commons UK recording with hum,** spliced (CC BY allows adaptation). Real and permitted, but such recordings rarely state their time to the minute, so we couldn't say which month to search. Hard to find; uncertain.
+- **D. Ask Parliament's Recording Unit (pru@parliament.uk) for written permission** to analyse and splice for a non-commercial portfolio project. Might get a clear yes; slow and uncertain. Only you can send it.
+- **E. Drop the splice demo.** The spec lists it, so this changes the spec.
+
+**Recommendation:** A for step 6, with B's synthetic test for the cut itself. Add D only if you'd like a published Parliament excerpt in the demo video; the plan doesn't need one.
 
 ---
 
