@@ -18,6 +18,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from enfmatch.reference import parse_timestamps
+
 
 def load(path: Path) -> tuple[pd.DataFrame, bool]:
     """Read one month. Returns the frame (dtm as raw text, f) and whether offsets are present."""
@@ -27,11 +29,9 @@ def load(path: Path) -> tuple[pd.DataFrame, bool]:
 
 
 def to_utc(raw: pd.Series, has_offset: bool) -> pd.Series:
-    # Older files carry "+0100"/"+0000"; newer ones carry none and are treated
-    # as UTC (see the clock-change check below for why that holds).
-    if has_offset:
-        return pd.to_datetime(raw, format="%Y-%m-%d %H:%M:%S %z", utc=True)
-    return pd.to_datetime(raw, format="%Y-%m-%d %H:%M:%S").dt.tz_localize("UTC")
+    # One parser for the whole project (enfmatch.reference, D7): offsets are
+    # converted, offset-free files are read as UTC, 2014's format is refused.
+    return parse_timestamps(raw)
 
 
 def longest_constant_run(f: np.ndarray) -> int:

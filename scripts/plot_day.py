@@ -20,6 +20,8 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import pandas as pd
 
+from enfmatch.reference import parse_timestamps
+
 ROOT = Path(__file__).resolve().parent.parent
 INK, MUTED, GRID, SERIES, FLAG = "#0b0b0b", "#52514e", "#e4e3df", "#2a78d6", "#eb6834"
 
@@ -27,11 +29,7 @@ INK, MUTED, GRID, SERIES, FLAG = "#0b0b0b", "#52514e", "#e4e3df", "#2a78d6", "#e
 def load_day(day: pd.Timestamp) -> pd.Series:
     path = ROOT / "data" / "reference" / "uk" / f"f-{day:%Y-%m}.csv"
     df = pd.read_csv(path, dtype={"dtm": str})
-    has_offset = df["dtm"].str.contains(r"[+-]\d{4}$", regex=True).any()
-    if has_offset:
-        t = pd.to_datetime(df["dtm"], format="%Y-%m-%d %H:%M:%S %z", utc=True)
-    else:  # 2020+ files: no offset, and the data are UTC (see docs/journal.md)
-        t = pd.to_datetime(df["dtm"], format="%Y-%m-%d %H:%M:%S").dt.tz_localize("UTC")
+    t = parse_timestamps(df["dtm"])  # UTC (D7); rejects the unverified 2014 format
     s = pd.Series(df["f"].to_numpy(), index=t)
     return s[day.strftime("%Y-%m-%d")]
 

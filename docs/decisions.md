@@ -10,7 +10,64 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-_Nothing open right now._
+### D23. Continuous integration now? (open; recommendation: yes, a small one)
+D11 deferred CI "until the first real test". That trigger has now fired: step 3 added 44 tests.
+**Options:**
+- **GitHub Actions running the check command on every push** (free for public repos). Third-party actions pinned to a full commit SHA, not a tag (a retagged action is a known supply-chain attack). The NESO-based tests skip there, since reference data is never committed (D21), so CI runs only the synthetic tests.
+- **Keep running checks by hand before each commit**, as now. Free, but it relies on remembering, and a portfolio repo with a green badge reads better.
+
+**Recommendation:** add it, as its own small change at the start of step 4 (not mixed into step 3). Cost: one YAML file and about 1 minute per push.
+**Would change if:** you'd rather keep the repo free of CI config until the README step.
+
+---
+
+## Decided in step 3 (2026-11-28)
+
+### D18. Add scipy (decided)
+Needed for zero-phase filtering (D16), filter design, resampling and FFT correlation. Vetted on PyPI before adding: exactly `scipy`, the real project (source github.com/scipy/scipy), BSD-3 licence, 1.18.1 released 2026-08-21 (over three months old, so past any "let new releases settle" window), and it supports our numpy 2.5.5 (needs numpy >= 2.0, < 2.8). Installed as a prebuilt wheel.
+**Rejected:** writing our own filter and resampler in numpy. That's possible, but filter design is where subtle numerical bugs live, and scipy is what every DSP tutorial uses.
+**Cost:** 70 MB installed. No new transitive dependencies (it needs only numpy).
+
+### D19. Extraction settings (provisional; step 4 tunes them on degraded clips)
+| Setting | Choice | Why | Heaton's |
+|---|---|---|---|
+| Working rate | 1000 Hz, via `resample_poly` | Fewer samples, same hum. Its built-in low-pass stops sound above 500 Hz folding into the band (aliasing), and it corrects its own delay | none (uses the file's rate) |
+| Band | 49.5-50.5 Hz (x harmonic) | GB's statutory limits. His 49.8-50.2 would clip real excursions: Oct 2018 reached 49.598 | 49.8-50.2 |
+| Filter | Butterworth order 4, zero-phase (`sosfiltfilt`, D16) | Applied twice, so it acts like order 8 with no delay. SOS form stays stable for a narrow band | order 10, causal |
+| Window | 16 s Hann, odd length (16,001 samples) | Same length as his, so the comparison is fair. Odd length puts the centre on one exact sample, so a reading belongs to a whole second | 16 s |
+| Labels | Reading k = window centred on clip second k | Explicit, no convention to trust (step 2's lesson) | scipy's convention (also centres) |
+| Edges | First and last 8 s are NaN, not dropped | No part-empty windows. Keeping the slot as NaN means index = clip second, so the matcher lines up by position | padded with zeros, kept |
+| FFT padding | 4x (bins 0.016 Hz apart) | Fewer bins for interpolation to cross. Costs FFT time only | 1x |
+| Peak refinement | Parabola through the log magnitudes | Closer to a Hann peak's true shape than raw magnitudes | raw magnitudes |
+| Band-edge peak | NaN | If the strongest bin is the band's edge, the hum isn't in the band; no reading beats a wrong one | kept |
+
+**Measured (synthetic, clean):** 0.4 mHz RMS error against what an ideal 16 s window would read, no lag (0.00-0.05 s). Details in the journal's Results.
+**Would change if:** step 4's noisy or compressed clips favour a different window (8-20 s is the usual range) or using several harmonics together.
+
+### D20. Matching: NaN-aware Pearson for every offset at once (decided)
+**How:** Pearson's r at one offset needs six sums over the overlap: the count of seconds valid in both, each curve's sum, each curve's sum of squares, and the sum of products. Computing each sum for *every* offset is a cross-correlation, and the FFT does a cross-correlation in N log N steps instead of N x n (the convolution theorem: sliding-and-multiplying becomes plain multiplication after an FFT). Missing seconds are handled by setting them to 0 and correlating a separate valid/invalid (1/0) mask, so they drop out of every sum.
+**Rules:**
+- An offset is scored only if at least 80 % of the clip's valid readings land on valid reference seconds (D10; the clip's own masked edges don't count against it).
+- A window whose variation is effectively zero (an unmasked freeze) scores NaN, not a divide-by-zero.
+- "Best wrong" is the best offset more than 60 s from the *best* one (in use we don't know the truth). Reports use the gap between them, `margin`.
+- Both curves have their mean subtracted first, so the sums stay small and the FFT's rounding error stays far below the variations being measured (checked: matches a plain loop to 1e-9).
+
+**Measured:** a whole month (2.68 M offsets) in 0.3 s for a 10-minute clip. Heaton's loop took 3-8 s for one day.
+**Rejected:** a plain loop (minutes per month); `np.lib.stride_tricks` windows (fast to write, but 2.7 M x 1,200 values is 26 GB).
+**Would change if:** we need sub-second answers (then interpolate the score peak, once D17 is settled).
+
+### D21. Known-answer tests: synthetic curve always, NESO when present (decided)
+Reference data is never committed (CLAUDE.md convention), so a test that needs NESO can't run on a fresh clone or in CI. Two layers:
+- **Always runs:** a made-up grid-like curve (a random wander pulled back to 50 Hz, rounded to 0.001 Hz like NESO) drives the hum, the extraction and the match. Must land within +-1 s.
+- **Runs when Dec 2020 is ingested, skips otherwise (pytest says so with `-ra`):** clips built from real NESO data, searched against the whole month.
+
+**Cost:** a fresh clone tests only the synthetic layer. The made-up curve is smoother than the real grid (wrong offsets score higher on it), so it's a stricter test of the matcher's margin but not a model of real accuracy.
+**Rejected:** committing a small NESO excerpt as a fixture. NESO's licence would likely allow it, but it breaks the project's "no reference data in git" rule for little gain.
+
+### D22. Measuring lag: compare with the truth as a window would see it (decided)
+Found while writing the no-lag test. To measure a lag, you shift the true curve by d seconds and see which d fits best. Shifting by a fraction of a second means interpolating between NESO's 1-second values, and linear interpolation also smooths. The extracted curve is smooth (each reading averages 16 s), so a smoothed truth fits it slightly better, whichever way it's shifted. The estimate came out at +-0.40-0.45 s with a random sign on 12 out of 12 clips, though nothing was late.
+**Fix:** smooth the truth with the same 16 s window before shifting it (`enfmatch.synth.windowed_truth`). Then the lag comes out at 0.00-0.05 s on all 12.
+**Consequence:** step 2's measured lag for Heaton (5.30-5.65 s) used the biased estimate, so it carries up to +-0.45 s of this error. The re-measured values are in the journal's Results. The conclusion (a ~5 s causal-filter delay) doesn't change.
 
 ---
 
@@ -23,6 +80,16 @@ Found while investigating D10: single readings 20-60 mHz away from both neighbou
 **Detection rule (to settle in step 3, with a test):** a reading far from both neighbours (provisionally 20 mHz or more), in the same direction, while those two neighbours agree with each other. The 50.000 Hz reading that ends a short hold gets masked along with the hold.
 **Cost:** the rule could occasionally mask a real sharp move; real fast events fall over 4-5 seconds, so a one-second rule should rarely hit them. Step 3 reports how many seconds a month it masks.
 **Would change if:** the rule masks far more than the ~5-30 a month seen so far (outside Dec 2020), which would mean it's catching real movement.
+**Rule settled in step 3:** a spike is a reading 20 mHz or more from both neighbours, in the same direction, while the neighbours agree to within 10 mHz. Measured on 16 months (2015-2026, 2014 not ingested), outside frozen stretches:
+
+| Neighbours must agree to | 5 mHz | **10 mHz (chosen)** | 20 mHz | any |
+|---|---|---|---|---|
+| Typical month (median of 16) | 7 | **9** | 10 | 10.5 |
+| Dec 2020 | 379 | **508** | 528 | 528 |
+| Jun 2024 | 68 | **88** | 97 | 98 |
+
+10 mHz is where the counts level off: loosening to 20 mHz adds a few, so the rule isn't sensitive to it. A 15 mHz jump threshold would double the counts (e.g. Jun 2024: 88 to 510), which looks like catching real movement, so 20 mHz stays. Outside Dec 2020 and Jun 2024 it masks 1-24 s a month, in line with D13's estimate.
+**50.000 Hz after a hold:** masked with its own rule: a hold of 8 s or more ended by one reading of exactly 50.000 Hz that jumps 20 mHz or more. It fires twice in 16 months, both in Mar 2020: 6 Mar 15:46:54 (13 s hold plus the 50.000: 14 s masked, the case D10 noted as slipping under 15 s) and 31 Mar 08:46:57 (17 s hold, already frozen, so only the 50.000 reading is new). The spike rule alone misses the first because its neighbours differ by 16 mHz.
 
 ### D16. How our extraction avoids the filter delay (decided 2026-11-28: zero-phase filtering)
 **The problem (measured in step 2):** Heaton's bandpass filter is *causal*: it only looks at the past. A causal filter delays what passes through it, and a very narrow one (his is 0.4 Hz wide) delays it a lot: 5.1 s at 50 Hz, rising to 6.8 s near the band edges. Matching against NESO, his answers were 5-6 s early on all 15 synthetic GB clips (3 s early through the wider 100 Hz filter). The delay changes with frequency, so it bends the curve as well as shifting it.
@@ -84,8 +151,9 @@ To build a hum that "follows NESO", each second's value is treated as the freque
 **When:** now, not "start of step 3" as first written. The D10 masking code is real logic and gets the first real test. **That original timing was a mistake on my part.**
 **Tools (vetted on PyPI):** pytest 9.2.0, ruff 0.17.6 (replaces flake8, black and isort). Deferred:
 - `hypothesis` (property-based tests): when step 3-4 needs it.
-- CI (GitHub Actions, free for public repos): with the first real test.
+- CI (GitHub Actions, free for public repos): with the first real test. **That trigger fired in step 3; see D23 (open).**
 - A type checker (mypy 2.4.1 if any): types can't see unit or offset bugs (everything is "float array"), and pandas typing is noisy. Revisit at the end of step 3.
+  **Revisited at the end of step 3: still deferred.** Every bug step 3 hit was a number or a time (a guessed threshold, a lag estimate that rewarded smoothing, a clip placed in a spike burst); none was a type error. Revisit if the CLI grows real argument and file handling.
 
 **Check command:** `uv run ruff check && uv run ruff format --check && uv run pytest`. The three scripts were reformatted once (layout only) and re-run with identical results.
 **Small mistake:** the first config comment assumed ruff's old default rules; ruff 0.17 enables far more by default. Caught with `--show-settings`.
@@ -128,7 +196,7 @@ Picked **pandas** because the learning material matters more than speed at this 
 
 ### D3. Dependencies: numpy, pandas, matplotlib only (decided)
 Each was checked on PyPI before adding: right name, real project, permissive license (BSD-style), recent release. That check matters because AI tools sometimes suggest package names that don't exist, and attackers register those names with malware ("slopsquatting").
-**Not added:** `requests` (the downloader uses Python's built-in `urllib`, enough for a few plain GET requests), `scipy` (not needed until filtering in step 3).
+**Not added:** `requests` (the downloader uses Python's built-in `urllib`, enough for a few plain GET requests), `scipy` (not needed until filtering in step 3; added then, D18).
 **Known gap:** numpy 2.5.5 was 12 days old when installed. Some teams wait a week or two before taking new releases, in case one turns out compromised. We don't have that rule; fine for now, worth adding once the project has CI.
 
 ### D4. Download via NESO's API, not the web page (decided)
@@ -146,10 +214,11 @@ Not just December 2020: also March and October 2020 (clock changes, needed for t
 Evidence and limits are in the journal's step 1 log entry. In code: files with an offset (`+0100`) are converted to UTC; files without one are read as UTC. The one thing not proven is that offset-free files aren't on some other fixed offset. The known-time clips in step 5 are the independent check.
 **Update (D10 session):** 2015-2017 files carry `+0100`/`+0000` offsets like 2018-2019. 2014 files are different: day-first dates with no offset (`01/06/2014 01:00:00` is 1 June), and June starts at 01:00, which suggests UK local time. pandas guessing the format reads it as 6 January, so 2014 needs its own parser and a clock-change check before use. 2014-2017 values move in 0.001 Hz steps; only 2018 is coarser.
 
-### D8. Scripts in `scripts/`, not in the package yet (provisional, revisit at step 3)
+### D8. Scripts in `scripts/`, not in the package yet (decided; parsing moved in step 3)
 The download, inspection and plot code lives in `scripts/` as standalone files, not inside `src/enfmatch/`. They're one-off exploration tools, and putting them in the package now would mean designing an API before knowing what the matcher needs. When the CLI needs to fetch data itself (`enfmatch fetch 2020-12`), the downloader moves into the package.
 **Cost:** a little duplication: `inspect_neso.py` and `plot_day.py` both parse timestamps the same way. Acceptable for two scripts; a third copy would be the signal to move it into the package.
 **Update (step 2):** `heaton_gb_check.py` made the third copy (and a second copy of the D10 frozen-run detector). By this decision's own trigger, NESO parsing and the D10 mask move into `src/enfmatch/` in step 3, with tests.
+**Done (step 3):** `enfmatch.reference` holds the one parser, the masks and ingest; all three scripts use it. The downloader stays in `scripts/` until the CLI needs to fetch.
 
 ### D9. Plots as static PNGs with matplotlib (decided)
 Options: matplotlib (static images), plotly (interactive HTML in the browser). Picked **matplotlib**: PNGs drop straight into the README and journal, and it's the library every DSP tutorial uses, so its spectrogram and FFT plots will be familiar later. Plotly is nicer for zooming around a month of data; worth adding only if exploring by eye becomes a real task.

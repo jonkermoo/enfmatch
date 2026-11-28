@@ -3,27 +3,33 @@
 The project's running record: where things stand, what happened, what we found, and what I learned. Updated at the end of every working session. Every choice and its reasoning is in [decisions.md](decisions.md).
 
 ## Where things stand
-_Rewritten each session. Last updated 2026-11-28._
+_Rewritten each session. Last updated 2026-11-28 (end of step 3)._
 
-> **Nothing needs your call right now.** D13 (mask one-second spikes) and D16 (zero-phase filtering) were decided on 2026-11-28; step 3 builds both.
+> **Needs your call: D23, continuous integration.** D11's trigger for CI ("the first real test") has fired: there are now 44. **Recommendation:** a small GitHub Actions workflow that runs the check command on every push, with actions pinned to commit SHAs, added as its own change at the start of step 4. Options and costs are in [decisions.md](decisions.md#d23-continuous-integration-now-open-recommendation-yes-a-small-one).
 
-- **Phase:** Great Britain MVP, step 2 done; step 3 next.
+- **Phase:** Great Britain MVP, step 3 done; step 4 next.
 - **Done:**
-  - Brief, spec, public repo, MIT license.
-  - `uv` project (Python 3.12; numpy, pandas, matplotlib; dev: pytest, ruff).
-  - Step 1: NESO data, time zone is UTC (D7), frozen stretches masked (D10), tests and lint (D11), one `.npy` per month (D12).
-  - Step 2: Heaton's enf-matching runs end to end in its own Python 3.10 environment (D14, D15). His example reproduces exactly (71460 vs true 71458). On 15 synthetic GB clips it always found the right place, but 5-6 s early, because of his filter's delay (D16).
-  - Scripts: `download_neso.py`, `inspect_neso.py`, `plot_day.py`, `heaton_driver.py`, `heaton_gb_check.py`.
-- **Next:** step 3 in its own session: our own extraction and matching. Start from the "What step 3 should do differently" list in the step 2 log entry, build D13 (mask spikes) and D16 (zero-phase filtering), both decided, and move NESO parsing and the D10 mask into `src/enfmatch/` with tests (D8's trigger).
+  - Brief, spec, public repo, MIT license. `uv` project (Python 3.12; numpy, pandas, matplotlib, scipy; dev: pytest, ruff).
+  - Step 1: NESO data, UTC (D7), frozen stretches (D10), tests and lint (D11), one `.npy` per month (D12).
+  - Step 2: Heaton's enf-matching benchmarked; his causal filter makes GB answers 5-6 s early (D14-D16).
+  - Step 3: our own pipeline in `src/enfmatch/`, 44 tests:
+    - `reference`: one NESO parser for every script (D8 done), the D10 and D13 masks, ingest to `data/reference/uk/YYYY-MM.npy` with D12's loud checks. 16 months ingested; 2014 refused (unverified time zone).
+    - `extract`: resample to 1000 Hz, zero-phase bandpass (D16), 16 s Hann windows centred on whole seconds, NaN edges, log-parabolic peak (D19).
+    - `match`: NaN-aware Pearson at every offset via FFT sums (D20): a month in 0.3-0.5 s.
+    - `synth`: the known-answer hum, a grid-like test curve, and a fair lag estimate (D22).
+    - On Heaton's 15 GB clips: **0 s error on all 15**, searching one day or the whole month; his are -5 to -6 s.
+- **Next:** step 4 in its own session: synthetic tests with realistic damage (clock drift, phone high-pass, compression, distortion, noise) and accuracy charts; calibrate the "no confident match" threshold and D10's 80 % from false-positive rates. Start with D23 if you agree.
 - **Open questions:**
-  - Is a NESO value the frequency at that instant or an average over the second (D17)? Worth up to 0.5 s; matters only for sub-second claims.
-  - Does the Downing Street clip still have hum after studio processing and YouTube re-encoding, and at what UTC time was it recorded? (22 Dec has a 38 s freeze at 14:30:05.)
-  - 2014 files use day-first dates with no offset, probably UK local time; unverified.
+  - Margins didn't improve with the better extraction (smallest gap 0.026 on a month search, vs 0.030 for Heaton on a day). Is Pearson's r the right confidence scale, or should step 4 use something like how many standard deviations the best stands above all other offsets?
+  - What a NESO value means: an instant or an average (D17). Matters only for sub-second claims.
+  - Does the Downing Street clip still have hum, and at what UTC time was it recorded?
+  - 2014 files: day-first, no offset, probably UK local; unverified, so not ingested.
+  - A clip that crosses midnight at the end of a month can't be found yet: the matcher searches one month's array and needs the whole clip inside it. Joining neighbouring months is a small change, wanted by step 5 at the latest.
 
 ## Build order (from the spec)
 1. [x] Reference data: download, check time zone, plot a day
 2. [x] Run an existing tool (Heaton's enf-matching) end to end as a benchmark
-3. [ ] Our own extraction + matching
+3. [x] Our own extraction + matching
 4. [ ] Synthetic tests with realistic degradation; accuracy charts
 5. [ ] Real UK clips with known times, graded
 6. [ ] Demo: one real clip matched, a wrong date rejected, a splice caught
@@ -31,6 +37,50 @@ _Rewritten each session. Last updated 2026-11-28._
 
 ## Log
 Newest first. Each entry: goal, what happened, wins, losses and mistakes, and which decisions were made (full reasoning in [decisions.md](decisions.md)).
+
+### 2026-11-28: Our own extraction and matching (build step 3)
+**Goal:** build ENF extraction and matching in `src/enfmatch/`, with known-answer tests, fixing the six things step 2 said to do differently, and compare with Heaton on the same clips.
+
+**What was built** (new concepts are explained in "What I've learned"):
+1. **Reference (`enfmatch.reference`):** one parser for all NESO formats (offsets converted, offset-free read as UTC, 2014 refused). Values are placed by their timestamp, and ingest fails unless the file is exactly one value per second of one UTC month. Three masks, each computed on the raw values: frozen stretches (D10), one-second spikes (D13), and a hold ended by a fake 50.000 Hz reading (D13). `scripts/ingest_neso.py --all` wrote 16 months.
+2. **Extraction (`enfmatch.extract`):** resample to 1000 Hz, zero-phase bandpass 49.5-50.5 Hz, then a 16 s Hann window centred on every whole second that has 8 s of audio each side. The strongest bin is refined with a parabola through the log magnitudes. Index k is the reading for clip second k; the first and last 8 are NaN. Settings and reasons in D19.
+3. **Matching (`enfmatch.match`):** Pearson's r at every offset, using only seconds valid in both curves, and only where 80 % of the clip's readings have a valid reference second. Built from six FFT cross-correlations instead of a loop (D20). It works directly on NESO's curve, with no STFT of the reference. It reports the best score, the best one more than 60 s away, and the gap between them.
+4. **Tests (44):** parsing and every rejection path; each mask (thresholds, edges, what must *not* be masked); extraction accuracy, centre labels, NaN edges, 44.1 kHz input, the 100 Hz harmonic, and no lag (on random curves and a sinusoidal swing). Matching is checked against a slow loop to 1e-9 with scattered and long gaps, plus shift-by-k and the 80 % rule. End to end within ±1 s on a made-up curve (always runs) and on real Dec 2020 data searching the whole month (runs when ingested, D21).
+5. **Comparison:** `scripts/heaton_gb_check.py` now uses the package's parser, mask and synth, and runs ours on the same WAV files. Heaton's numbers reproduced exactly, so the refactor changed nothing he sees.
+
+**What happened**
+- **Ours lands on the true second on all 15 clips**, against one day and against the whole month. Heaton's: -5 to -6 s on the same files. Measured lag of our curve: -0.10 to +0.05 s; of his: 4.75-5.90 s (mean 5.19), which fits his filter's 5.09-6.8 s group delay.
+- **Speed:** extraction plus a one-day search, 0.07-0.23 s per clip; with a whole-month search instead, 0.32-0.49 s. His extraction plus one-day search: 3.0-5.6 s.
+- **The margin didn't improve.** Our best scores are higher (0.988-1.000 vs his 0.887-0.999), but so are the best wrong ones: a cleaner curve also fits look-alike stretches better. Smallest gap: 0.030 on a day (his: 0.030), 0.026 searching the month. Accurate timing is solved on clean clips; *confidence* isn't, and that's step 4's job.
+- **D13 rule settled with measurements:** 20 mHz from both neighbours, neighbours agreeing within 10 mHz. 1-24 s a month, except Dec 2020 (508) and Jun 2024 (88). The 50.000 Hz rule fires twice in 16 months, both in Mar 2020. Table in D13.
+- **NaN experiment:** with the 22 Dec freeze masked, ours picks the true second (51585, score 0.9994). No offset went unscored, because the 80 % rule still scores windows that only partly touch the 38 s freeze; Heaton's run left 639 offsets as NaN. His pick is 5 s early either way.
+- **A lag-measuring trap (D22).** The first no-lag test said our curve was 0.45 s off. Across 12 clips it was ±0.40-0.45 s with a random sign, and the fit barely improved (0.001-0.005). Cause: shifting the truth by a fraction of a second means interpolating it, which smooths it, and a smoothed truth fits a smoothed reading better whichever way it moves. Comparing against the truth as a 16 s window would see it gives 0.00-0.05 s. Step 2 measured Heaton's lag the old way, so its 5.30-5.65 s was off by up to that much; the fair figure is 4.75-5.90 s. The conclusion stands.
+- **Error budget, measured:** against the truth as a 16 s window sees it, our readings are off by 0.4 mHz RMS. Against the raw truth they're off by about 3 mHz. The difference is detail a 16 s window can't resolve by design, not an extraction error.
+
+**Wins**
+- The ±1 s known-answer test passes on real NESO data searching a whole month, which is the test that would have caught Heaton's bias. The shift-by-k test catches a sign or offset mistake in the matcher.
+- Vectorised matching agrees with the obvious loop to 1e-9, including gaps, and searches a month in under half a second.
+- The lag bug was found by a test that failed for an unexpected reason and was investigated rather than loosened. It corrected a step 2 number.
+- D8 is closed: one parser, used by every script.
+
+**Losses and mistakes**
+- I wrote margin thresholds into two tests (> 0.1, > 0.3) without any basis. They failed with the right answer found: the made-up curve is smoother than the real grid, so wrong offsets score higher on it. The end-to-end check now asserts the offset only, and the masked-gap test uses 0.1. The thresholds were wrong, not the code, but they were my guesses dressed as requirements.
+- I picked a real-data test clip at 15 Dec 18:03, inside that day's spike burst (D13 mentions it), so the "clean stretch" check failed. Moved it to 08:20.
+- My first ingest test compared values after rounding to 0.001 Hz. One value I'd injected wasn't on that grid, so the test failed. It now checks the actual float32 property.
+- The first RMS check compared smoothed readings with the raw truth (3 mHz) and failed on one seed. The fair comparison (0.4 mHz) is stricter and now the test. Same root cause as the lag trap: comparing a smoothed thing with an unsmoothed one.
+- The reference tests write full-month CSVs and take about 2-5 s each (25 s total for the suite). Acceptable now; worth shrinking if the suite grows.
+- Still a best case: one noise level, no drift, no compression, clean stretches only. These results show the pipeline has no bias. They don't show real-world accuracy.
+- The session that wrote all of this was deleted before it committed. The work survived only because it was staged in git. A second session had to check it from scratch (below). Lesson: commit each piece as it passes, not everything at the end.
+
+**Checked by a second session before committing** (the code was written in one session and reviewed in another, so the reviewer had no memory of writing it):
+- Read every module against D10-D22. The window centring, frame indexing, NaN edges, Pearson-from-sums algebra, offset sign and the "more than 60 s away" rule are all as described. No bugs found.
+- Check command: 44 passed, lint and format clean.
+- **Sabotage test:** do the tests fail when the code is broken in the ways they're meant to catch? Swapping in a Heaton-style causal filter made the known-answer clips land -5/-6 s off. Labelling windows by their start instead of their centre put them 8 s off. The ±1 s test fails both, so it guards what it claims to.
+- Re-ingested all 17 CSVs into a scratch folder: identical `.npy` files and the same mask counts as the table in Results; 2014 refused.
+- Re-ran `scripts/heaton_gb_check.py`: every error, score, gap and lag in Results came out the same. Timings were within about 5 % (ours 0.07-0.24 s per clip for a day, 0.33-0.52 s for the month; Heaton 3.1-5.8 s).
+- One fix: D23 said "45 tests"; it's 44 (the deleted smoke test was the 45th).
+
+**Choices made:** D18 (scipy), D19 (extraction settings, provisional), D20 (matching), D21 (known-answer test data), D22 (fair lag measurement); D13's rule settled; D8 done; D11's type checker revisited (still deferred). **Open:** D23 (CI).
 
 ### 2026-11-28: Heaton's enf-matching as a benchmark (build step 2)
 **Goal:** run an existing tool end to end, so step 3 has a second opinion to compare against and a list of pitfalls to avoid.
@@ -193,6 +243,42 @@ December 2020 frozen stretches ≥ 30 s (UTC): 8 Dec 13:16:10 (516 s), 14 Dec 10
 
 Measured lag of his extracted curve behind the truth: 5.30-5.65 s. Error inside the curve after removing lag and offset: 1.5-3.0 mHz RMS; the 8 readings at each end: 2-40 mHz. Run time 3-8 s per clip for a one-day search. Missing-values test: with the 38 s freeze as NaN, 639 positions scored NaN and his top pick was unchanged.
 
+### Our pipeline vs Heaton's, same 15 clips (step 3, 2026-11-28)
+22 Dec 2020, seed 0, the same WAV files for both (`uv run scripts/heaton_gb_check.py`, output `out/heaton-gb/summary.csv`). "Day" = searching 22 Dec only, with D10/D13 masks; "month" = searching all of Dec 2020. Best wrong = best score more than 60 s from the true start.
+
+| Clip length | Error (s), Heaton | Error (s), ours, day | Error (s), ours, month | Best score, Heaton | Best score, ours | Best wrong, ours, day | Best wrong, ours, month | Smallest gap: Heaton / ours day / ours month |
+|---|---|---|---|---|---|---|---|---|
+| 5 min | -5, -5, -5, -5, -6 | 0 on all 5 | 0 on all 5 | 0.887-0.979 | 0.988-0.998 | 0.650-0.953 | 0.714-0.969 | 0.032 / 0.045 / 0.029 |
+| 10 min | -5, -6, -5, -5, -6 | 0 on all 5 | 0 on all 5 | 0.966-0.998 | 0.998-1.000 | 0.659-0.969 | 0.857-0.973 | 0.030 / 0.030 / 0.026 |
+| 20 min | -5 on all 5 | 0 on all 5 | 0 on all 5 | 0.982-0.999 | 0.998-1.000 | 0.610-0.907 | 0.713-0.949 | 0.091 / 0.092 / 0.050 |
+
+Lag of the extracted curve (fair estimate, D22): Heaton 4.75-5.90 s (mean 5.19); ours -0.10 to +0.05 s. Time per clip (extraction + search): Heaton 3.0-5.6 s for one day; ours 0.07-0.23 s for one day, 0.32-0.49 s for the month.
+
+### Our extraction on clean synthetic clips (step 3)
+Error RMS against the truth as a 16 s window would see it: 0.39-0.43 mHz (4 random curves). Against the raw truth: 3.0-3.3 mHz, the 16 s window's built-in smoothing. Constant bias: under 0.02 mHz. 44.1 kHz input agrees with 1000 Hz input within the test's 2 mHz limit at every second (RMS error vs raw truth 1.43 mHz at 44.1 kHz, 1.48 mHz at 1000 Hz, on a NESO clip).
+
+### Masked seconds per month, after D10 and D13 (step 3 ingest)
+| Month | Frozen (D10) | Spikes (D13) | 50.000 after a hold (D13) | Masked |
+|---|---|---|---|---|
+| 2015-06 | 0 | 10 | 0 | 0.000 % |
+| 2016-06 | 0 | 14 | 0 | 0.001 % |
+| 2017-06 | 0 | 8 | 0 | 0.000 % |
+| 2018-10 | 48 | 3 | 0 | 0.002 % |
+| 2019-10 | 0 | 7 | 0 | 0.000 % |
+| 2020-03 | 63 | 3 | 15 | 0.003 % |
+| 2020-10 | 0 | 10 | 0 | 0.000 % |
+| 2020-11 | 606 | 1 | 0 | 0.023 % |
+| 2020-12 | 2,229 | 508 | 0 | 0.102 % |
+| 2021-01 | 31 | 8 | 0 | 0.001 % |
+| 2021-06 | 22 | 15 | 0 | 0.001 % |
+| 2022-06 | 625 | 7 | 0 | 0.024 % |
+| 2023-06 | 481 | 24 | 0 | 0.019 % |
+| 2024-06 | 47 | 88 | 0 | 0.005 % |
+| 2025-10 | 31 | 8 | 0 | 0.001 % |
+| 2026-06 | 18 | 23 | 0 | 0.002 % |
+
+2014-06 refused (day-first, no offset, time zone unverified). Ingest takes about 2 s a month.
+
 ## What I've learned
 _Concepts in my own words, added as they come up._
 
@@ -205,6 +291,20 @@ _Concepts in my own words, added as they come up._
 - **Pearson correlation (r):** how well two curves rise and fall together, from -1 to 1, ignoring their average level and scale. That's why a clock offset in the recorder doesn't matter. It's the same as z-scoring both curves and averaging their products.
 - **Score margin:** the top score alone says little. What matters is how far it beats the best wrong answer. With 5-minute clips a wrong time scored within 0.03 of the right one.
 - **Benchmark bias vs benchmark noise:** a constant error on every test (always 5 s early) is a bias with a cause to find. Scattered errors are noise. Finding a bias is cheap if the tests know the true answer.
+
+- **Zero-phase filtering (filtfilt):** run the filter forwards, then run it again backwards over the result. The backward pass's delay is the exact opposite of the forward one's, so nothing moves in time. It needs the whole recording in memory, which is fine for files.
+- **Second-order sections (SOS):** a high-order filter written as a chain of small two-pole stages. A very narrow filter written as one big polynomial loses precision and can blow up; as a chain it stays stable.
+- **Resampling and aliasing:** lowering the sample rate lets sound above the new Nyquist limit (half the rate) fold down and pretend to be a lower frequency. A resampler filters that out first. `resample_poly` also corrects its own filter's delay.
+- **Hann window:** a smooth bump that tapers each STFT chunk to zero at both ends. Cutting a chunk off abruptly smears a pure tone across many bins; tapering keeps the peak tight.
+- **Odd window length:** with an odd number of samples, the window's middle is one exact sample, so "the reading for second k" can mean exactly second k.
+- **Zero-padding the FFT:** adding silence to the end of a window before the FFT gives more, closer-spaced bins. It doesn't add information, it interpolates the spectrum, but it gives the parabola fit a better place to start.
+- **Log-parabolic peak:** a Hann window's peak is almost exactly a parabola on a log scale, so fit the parabola to log magnitudes for a more accurate in-between frequency.
+- **Cross-correlation by FFT (convolution theorem):** sliding one curve along another and summing products at every offset is a cross-correlation. After an FFT that becomes one multiplication per frequency, so a month of offsets takes a fraction of a second instead of minutes.
+- **NaN-aware statistics with masks:** set missing values to 0 and carry a separate 1/0 "valid" curve. Correlating with the mask counts how many seconds overlap at each offset, so every sum uses only the seconds valid in both.
+- **Smoothing is not error (but it looks like it):** a 16 s reading averages 16 s of change. Compared with the raw truth it looks 3 mHz wrong; compared with the truth as a 16 s window would see it, 0.4 mHz. Judge a measurement against what it can possibly see.
+- **Estimator bias:** a way of measuring can have its own bias. Shifting a curve by a fraction of a second also smooths it, which made a no-lag curve look ±0.45 s off. Check the ruler before trusting it.
+- **Sabotage (mutation) testing:** break the code on purpose in the way a test is meant to catch, and check the test fails. A test that still passes on broken code is decoration.
+- **Ornstein-Uhlenbeck process:** a random wander with a pull back to the middle: each step adds noise and moves slightly towards the mean. A simple stand-in for grid frequency in tests.
 
 - **ENF (Electric Network Frequency):** the grid's real frequency wanders around 50/60 Hz as supply and demand shift. It's the same everywhere on one grid, so it works as a time fingerprint that recordings pick up as hum.
 - **Search window vs accuracy:** a longer clip gives more readings to match, and a bigger search window gives more chances for a wrong position to score well by luck. Accuracy depends on both.

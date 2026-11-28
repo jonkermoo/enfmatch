@@ -1,4 +1,4 @@
-"""GB known-answer check of Heaton's enf-matching against NESO data (build step 2).
+"""GB known-answer check: Heaton's enf-matching vs ours, on NESO data (steps 2-3).
 
 Usage:
     uv run scripts/heaton_gb_check.py [--day 2020-12-22] [--lengths 300 600 1200]
@@ -18,6 +18,11 @@ What it does:
    how bad the first and last frames are.
 6. Repeats one clip against a reference with the frozen seconds set to NaN
    (D10), to see how his scoring copes with missing values.
+7. Runs our extraction and matching (src/enfmatch, step 3) on the same WAV
+   files: against the same day with D10/D13 masks, and against the whole
+   month. Lag is measured with `enfmatch.synth.best_lag`, which compares
+   against the truth smoothed like a 16 s reading (the step 2 estimate rewarded
+   +-0.45 s shifts; see the journal's step 3 entry).
 
 Outputs go to out/heaton-gb/ (gitignored). Needs Heaton's clone and venv at
 ../third_party/ (see decisions D14 and D15).
@@ -37,6 +42,11 @@ import matplotlib
 import numpy as np
 import pandas as pd
 
+from enfmatch.extract import extract_enf
+from enfmatch.match import Match, match
+from enfmatch.reference import clean, frozen_mask, read_neso_csv
+from enfmatch.synth import best_lag, synth_hum
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # after matplotlib.use(): backend must be chosen first
 
@@ -49,7 +59,6 @@ DRIVER = ROOT / "scripts" / "heaton_driver.py"
 OUT = ROOT / "out" / "heaton-gb"
 
 FS = 1000  # clip sample rate (Hz): well above 2 x 100 Hz, and keeps Heaton's STFT small
-FROZEN_RUN_S = 15  # D10 threshold for 0.001 Hz data
 MARGIN_S = 30  # keep clips this far from any frozen second
 HALF_WINDOW = (
     8  # Heaton's STFT window is 16 s, so 8 frames at each end are part-padding
@@ -57,33 +66,11 @@ HALF_WINDOW = (
 WRONG_GAP_S = 60  # "wrong position" = more than this far from the true start
 
 
-def load_day(day: str) -> np.ndarray:
-    month = day[:7]
-    path = ROOT / "data" / "reference" / "uk" / f"f-{month}.csv"
-    df = pd.read_csv(path, dtype={"dtm": str, "f": float})
-    if df["dtm"].str.contains(r"[+-]\d{4}$", regex=True).any():
-        raise SystemExit(
-            f"{path.name} has offsets; this script only handles 2020+ (UTC) files"
-        )
-    t = pd.to_datetime(df["dtm"], format="%Y-%m-%d %H:%M:%S").dt.tz_localize("UTC")
-    start = pd.Timestamp(day, tz="UTC")
-    sel = (t >= start) & (t < start + pd.Timedelta(days=1))
-    f = df.loc[sel, "f"].to_numpy(dtype=np.float64)
-    if len(f) != 86_400:
-        raise SystemExit(f"{day}: expected 86,400 rows, got {len(f)}")
-    return f
-
-
-def frozen_mask(f: np.ndarray, min_run: int = FROZEN_RUN_S) -> np.ndarray:
-    """True for every second inside a run of >= min_run identical values (D10)."""
-    mask = np.zeros(len(f), dtype=bool)
-    changes = np.flatnonzero(np.diff(f) != 0) + 1
-    starts = np.concatenate(([0], changes))
-    ends = np.concatenate((changes, [len(f)]))
-    for s, e in zip(starts, ends, strict=True):
-        if e - s >= min_run:
-            mask[s:e] = True
-    return mask
+def load_month_raw(day: str) -> tuple[int, np.ndarray]:
+    """Raw (unmasked) NESO values for the day's month, and the day's first index."""
+    start, f = read_neso_csv(ROOT / "data" / "reference" / "uk" / f"f-{day[:7]}.csv")
+    first = int((pd.Timestamp(day, tz="UTC") - start).total_seconds())
+    return first, f
 
 
 def pick_starts(
@@ -105,20 +92,8 @@ def pick_starts(
 def synth_clip(
     f_day: np.ndarray, start: int, length: int, rng: np.random.Generator
 ) -> np.ndarray:
-    """Hum whose frequency follows NESO from `start` for `length` seconds.
-
-    NESO's value for second n is treated as the frequency at instant n, joined
-    by straight lines in between (linear interpolation). Phase is the running
-    total of frequency x time; the hum is sin(phase), so its frequency at each
-    moment is exactly the interpolated NESO value. That assumption about what a
-    NESO value means (an instant, not an average over the second) carries a
-    +-0.5 s uncertainty, noted in the results.
-    """
-    n = length * FS + 1
-    t = np.arange(n) / FS  # seconds since clip start
-    freq = np.interp(start + t, np.arange(len(f_day)), f_day)
-    phase = 2 * np.pi * np.cumsum(freq) / FS
-    x = 0.5 * np.sin(phase) + 0.15 * np.sin(2 * phase) + rng.normal(0, 0.2, n)
+    """Hum following NESO from `start` (enfmatch.synth.synth_hum, D17), as int16."""
+    x = synth_hum(f_day, start, length, FS, rng)
     return np.clip(x * 20_000, -32_768, 32_767).astype(np.int16)
 
 
@@ -139,6 +114,17 @@ def run_heaton(
     cmd += ["--out", str(out), "--scores", str(scores), "--harmonic", str(harmonic)]
     subprocess.run(cmd, cwd=HEATON_DIR, check=True, capture_output=True, text=True)
     return json.loads(out.read_text()), np.load(scores)
+
+
+def run_ours(wav: Path, ref: np.ndarray) -> tuple[np.ndarray, Match, float]:
+    """Our extraction + match on the WAV Heaton gets. Returns (enf, match,
+    seconds taken). Offsets are indices into `ref`."""
+    with wave.open(str(wav), "rb") as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
+    t0 = time.perf_counter()
+    enf = extract_enf(x.astype(np.float64), FS).freq
+    m = match(enf, ref)
+    return enf, m, time.perf_counter() - t0
 
 
 def lag_estimate(enf: np.ndarray, f_day: np.ndarray, start: int) -> tuple[float, float]:
@@ -215,9 +201,13 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(args.seed)
 
-    f_day = load_day(args.day)
+    first, f_month = load_month_raw(args.day)
+    f_day = f_month[first : first + 86_400]
     mask = frozen_mask(f_day)
-    print(f"{args.day}: {mask.sum()} frozen seconds (D10, runs >= {FROZEN_RUN_S} s)")
+    print(f"{args.day}: {mask.sum()} frozen seconds (D10)")
+    month_clean, _ = clean(f_month)  # what we store and search (D10, D13)
+    month_clean = month_clean.astype(np.float64)
+    day_clean = month_clean[first : first + 86_400]
     ref_raw = OUT / "ref-raw.npy"
     np.save(ref_raw, f_day)
     ref_nan = OUT / "ref-masked.npy"
@@ -238,6 +228,22 @@ def main() -> None:
             top_r = res["top"][0][1]
             wrong_i, wrong_r = best_wrong(scores, start)
             pred = res["top"][0][0]
+            # Ours, same WAV: against the masked day, then the whole month.
+            ours, m_day, o_secs = run_ours(wav, day_clean)
+            _, ow_r = best_wrong(m_day.scores, start)
+            _, m_mon, mon_secs = run_ours(wav, month_clean)
+            _, mw_r = best_wrong(m_mon.scores, first + start)
+            ours_cols = {
+                "ours_error_s": m_day.offset - start,
+                "ours_r_best": round(m_day.score, 4),
+                "ours_r_best_wrong": round(ow_r, 4),
+                "ours_lag_s": best_lag(ours, f_day, start, 16),
+                "ours_run_s": round(o_secs, 2),
+                "ours_month_error_s": m_mon.offset - (first + start),
+                "ours_month_r_best_wrong": round(mw_r, 4),
+                "ours_month_run_s": round(mon_secs, 2),
+                "heaton_lag_fair_s": best_lag(enf, f_day, start, 16),
+            }
             h2 = {}
             if length == 600:  # same clip through Heaton's harmonic-2 (100 Hz) path
                 r2, _ = run_heaton(wav, ref_raw, OUT / f"{name}-h2.json", harmonic=2)
@@ -261,6 +267,7 @@ def main() -> None:
                     "n_frames": res["n_frames"],
                     "run_s": round(secs, 1),
                     **h2,
+                    **ours_cols,
                 }
             )
             print(rows[-1])
@@ -273,10 +280,13 @@ def main() -> None:
     table = pd.DataFrame(rows)
     table.to_csv(OUT / "summary.csv", index=False)
     print(table.to_string(index=False))
-    print("\nerror_s by length:")
-    print(
-        table.groupby("length_s")["error_s"].describe()[["count", "mean", "min", "max"]]
-    )
+    for col in ("error_s", "ours_error_s", "ours_month_error_s"):
+        print(f"\n{col} by length:")
+        print(
+            table.groupby("length_s")[col].describe()[["count", "mean", "min", "max"]]
+        )
+    print("\nlags (fair estimate), Heaton:", table["heaton_lag_fair_s"].tolist())
+    print("lags (fair estimate), ours:  ", table["ours_lag_s"].tolist())
 
     print(
         "\nharmonic-2 error_s (600 s clips):",
@@ -303,6 +313,11 @@ def main() -> None:
             f" NaN scores: {int(np.isnan(scores).sum())},"
             f" his first 5: {[i for i, _ in res['top'][:5]]}"
         )
+    m = run_ours(wav, day_clean)[1]
+    print(
+        f"NaN test, ours (D10/D13-masked day): pick {m.offset} (true {start}),"
+        f" score {m.score:.4f}, unscored offsets {int(np.isnan(m.scores).sum())}"
+    )
 
 
 if __name__ == "__main__":
