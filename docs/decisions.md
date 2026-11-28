@@ -10,7 +10,13 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-### D28. How strict should "confident" be? (open; recommendation: keep 1 % for now, decide with a bigger measurement before the README)
+Nothing right now.
+
+---
+
+## Decided in step 4 (2026-11-28)
+
+### D28. How strict should "confident" be? (decided by the owner, 2026-11-28: 1 % for now, re-decide before the README)
 D27 sets the threshold so about **1 in 100** searches of a month the clip isn't in still says "confident". That's the right order for a learning tool, but a dating claim shown in a README or demo invites a stricter bar.
 **Options:**
 - **1 % per month searched (now).** Accepts 49-52 % of 5-20 minute clips across the whole test suite (92-95 % of the ones it gets right).
@@ -18,11 +24,8 @@ D27 sets the threshold so about **1 in 100** searches of a month the clip isn't 
 - **Per use:** 1 % for exploring, 0.1 % for anything presented as evidence.
 
 **Recommendation:** keep 1 % (provisional). Before step 7's README, re-run the sweep's absent searches against all 15 other months per clip (about 38,000 searches, ~20 minutes), then pick between 1 % and 0.1 % from the measured cost in accepted clips.
-**Would change if:** you'd rather settle it now on principle (then 0.1 %, and I'd do the bigger run first).
-
----
-
-## Decided in step 4 (2026-11-28)
+**Decision (owner, 2026-11-28):** as recommended. 1 % stays until the bigger absent run is done, before step 7's README.
+**Would change if:** that run shows 0.1 % costs few accepted clips (then take it), or step 5's real clips show false matches passing.
 
 ### D25. The damage model for synthetic clips (provisional; step 5's real clips test it)
 Applied in the order a real recording meets them, at 16 kHz (phone-call rate; both codecs accept it):

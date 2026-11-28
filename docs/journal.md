@@ -5,7 +5,7 @@ The project's running record: where things stand, what happened, what we found, 
 ## Where things stand
 _Rewritten each session. Last updated 2026-11-28 (end of step 4)._
 
-> **Needs your call: D28, how strict "confident" should be.** **Recommendation:** keep 1 % false matches per month searched for now, and settle 1 % vs 0.1 % with a bigger measurement before the README ([decisions.md](decisions.md#d28-how-strict-should-confident-be-open-recommendation-keep-1--for-now-decide-with-a-bigger-measurement-before-the-readme)).
+> **Nothing needs your call right now.** D28 decided: "confident" stays at 1 % false matches per month searched; re-decide with a bigger measurement before the README (step 7).
 
 - **Phase:** Great Britain MVP, step 4 done; step 5 next.
 - **Done:**
@@ -19,7 +19,6 @@ _Rewritten each session. Last updated 2026-11-28 (end of step 4)._
     - "Confident" lets through about 1 % of searches in a month the clip isn't in, and 92-95 % of the 5-20 minute clips it gets right.
 - **Next:** step 5 in its own session: real UK clips with known times, graded. Step 5 will also need month-boundary searching (below) and is where D25's damage model meets reality.
 - **Open questions:**
-  - D28: 1 % or 0.1 % false matches for "confident"?
   - Real recordings: do their hum SNRs sit above or below the 10 dB this suite says is needed? Step 5 measures it (the extractor reports a peak SNR per reading).
   - A clip that crosses midnight at the end of a month can't be found yet: the matcher searches one month's array. Joining neighbouring months is a small change, needed for step 5.
   - At 0 dB long clips often land 2-13 s off rather than exactly. Interpolating the score peak, or a longer window, might tighten them (D19 still provisional).
@@ -76,7 +75,7 @@ Newest first. Each entry: goal, what happened, wins, losses and mistakes, and wh
 
 **Sabotage checks (D24):** the harmonic picker forced to 50 Hz failed both picker tests. Dropping the `/2` from the noise level (a 3 dB error) failed the calibration test. Raw ADTS AAC (no padding note) failed the timing test. Flipping the clock-drift sign failed both drift tests. A zero confidence threshold failed the absent test, and removing the 2-minute minimum failed the 1-minute test.
 
-**Choices made:** D25 (damage model, provisional), D26 (harmonic picking), D27 (confidence, provisional), D29 (charts committed), D10's 80 % kept; D19 noted. **Open:** D28 (how strict).
+**Choices made:** D25 (damage model, provisional), D26 (harmonic picking), D27 (confidence, provisional), D29 (charts committed), D10's 80 % kept; D19 noted. After the entry: D28 decided by the owner (1 % for now, re-decide before the README).
 
 ### 2026-11-28: Our own extraction and matching (build step 3)
 **Goal:** build ENF extraction and matching in `src/enfmatch/`, with known-answer tests, fixing the six things step 2 said to do differently, and compare with Heaton on the same clips.
