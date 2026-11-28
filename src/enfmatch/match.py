@@ -17,9 +17,13 @@ already a frequency curve, so no STFT of it is needed.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
+import pandas as pd
 from scipy import signal
+
+from enfmatch.reference import load_span
 
 MIN_VALID = 0.80  # D10, provisional; calibrated in step 4
 WRONG_GAP_S = 60  # a "wrong" answer is more than this far from the best
@@ -151,3 +155,34 @@ def match(clip: np.ndarray, ref: np.ndarray, min_valid: float = MIN_VALID) -> Ma
         ws = float(wrong[w])
     n_valid = int((~np.isnan(np.asarray(clip, dtype=np.float64))).sum())
     return Match(best, float(scores[best]), w, ws, scores, n_valid)
+
+
+@dataclass(frozen=True)
+class Located:
+    """A match placed in UTC: the search span's start plus the best offset."""
+
+    match: Match
+    span_start: pd.Timestamp  # UTC time of reference element 0
+
+    @property
+    def time(self) -> pd.Timestamp:
+        """UTC time of the clip's first sample, by the best match."""
+        return self.span_start + pd.Timedelta(seconds=self.match.offset)
+
+
+def search(
+    clip: np.ndarray,
+    ref_dir: Path,
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+    min_valid: float = MIN_VALID,
+) -> Located:
+    """Find where clip's readings started, searching UTC [start, end).
+
+    The span may cross month boundaries (reference.load_span joins the
+    months). The clip must fit inside it entirely, so the last start time
+    tried is end minus the clip's length. D27's confidence was measured on
+    one-month searches; much longer spans give more chances of a lucky fit.
+    """
+    t0, ref = load_span(ref_dir, start, end)
+    return Located(match(clip, ref, min_valid), t0)

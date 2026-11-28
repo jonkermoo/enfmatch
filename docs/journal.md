@@ -3,32 +3,29 @@
 The project's running record: where things stand, what happened, what we found, and what I learned. Updated at the end of every working session. Every choice and its reasoning is in [decisions.md](decisions.md).
 
 ## Where things stand
-_Rewritten each session. Last updated 2026-11-28 (step 5 started, waiting for clips)._
+_Rewritten each session. Last updated 2026-11-28 (step 5 half done: tools built, waiting for the clips)._
 
-> **Needs your call (step 5):**
-> - **D30, which real clips.** Recommendation: four Parliament sittings from parliamentlive.tv, all in months we already have NESO data for. The Downing Street video is ~40 s with no known time of day, so it can't be graded or be confident.
-> - **D31, Parliament's licence vs step 6's splice demo.** The full licence allows use only for reporting on Parliament and forbids any editing. Recommendation: never alter or publish the audio; for the splice demo, join the hum curves extracted from two unaltered clips instead of splicing audio.
-> - **Then download the clips** (list in step 5's session report; media stays in `data/samples/`, never committed).
+> **Nothing needs your call. One thing needs your hands: download the five clips** listed in [step5-clips.csv](step5-clips.csv) into `data/samples/`, named as in its `name` column (any extension). On each sitting's page: Download, Audio, set the start and end, accept the terms, and the link arrives by email. The form shows times in **your computer's time zone**, not UK time (checked in the page's code), so in New York type the UK time minus 5 hours (e.g. 14:05 UK -> 09:05). Tell the step 5 session exactly what you typed. Then `uv run scripts/grade_clips.py` grades them.
 >
-> D28 decided: "confident" stays at 1 % false matches per month searched; re-decide with a bigger measurement before the README (step 7).
+> D30 and D31 decided (Parliament clips; their audio is never altered or published). D28: "confident" stays at 1 % false matches per month searched; re-decide with a bigger measurement before the README (step 7).
 
-- **Phase:** Great Britain MVP, step 4 done; step 5 in progress (clips chosen, waiting for downloads).
+- **Phase:** Great Britain MVP, step 5 in progress: everything that doesn't need the clips is built and tested.
 - **Done:**
   - Brief, spec, public repo, MIT license. `uv` project (Python 3.12; numpy, pandas, matplotlib, scipy; dev: pytest, ruff). CI runs the check command on every push (D23).
   - Step 1: NESO data, UTC (D7), frozen stretches (D10), tests and lint (D11), one `.npy` per month (D12).
   - Step 2: Heaton's enf-matching benchmarked; his causal filter makes GB answers 5-6 s early (D14-D16).
   - Step 3: our own pipeline in `src/enfmatch/` (`reference`, `extract`, `match`, `synth`): 0 s error on Heaton's 15 clips, his are -5 to -6 s (D18-D22).
-  - Step 4: realistic damage (`degrade`, D25), harmonic picking (D26), a measured confidence rule (D27), a 2,520-clip sweep with charts in `docs/figures/`. 58 tests.
+  - Step 4: realistic damage (`degrade`, D25), harmonic picking (D26), a measured confidence rule (D27), a 2,520-clip sweep with charts in `docs/figures/`.
     - With a hum at least 10 dB above the noise in its 1 Hz band, clips of 5 minutes or more are right to the second in every single-damage condition. The full phone chain needs 20 dB.
     - Under 2 minutes it doesn't work: 30 s clips are never right, 1 minute rarely.
     - "Confident" lets through about 1 % of searches in a month the clip isn't in, and 92-95 % of the 5-20 minute clips it gets right.
-- **Next:** step 5 in its own session: real UK clips with known times, graded. Step 5 will also need month-boundary searching (below) and is where D25's damage model meets reality.
+  - Step 5 so far: clips chosen (D30), licence limits (D31), reading any audio/video file (`enfmatch.audio`, D32), searching across months (D33), UK time to UTC, and `scripts/grade_clips.py`. 72 tests.
+- **Next:** grade the five clips when they're downloaded, compare their hum with step 4's model (D25), record the results honestly (including clips with no usable hum), then step 6 (demo) in its own session.
 - **Open questions:**
-  - Real recordings: do their hum SNRs sit above or below the 10 dB this suite says is needed? Step 5 measures it (the extractor reports a peak SNR per reading).
-  - A clip that crosses midnight at the end of a month can't be found yet: the matcher searches one month's array. Joining neighbouring months is a small change, needed for step 5.
+  - Does Parliament's broadcast audio carry usable hum at all? Step 4 says a 5+ minute clip needs a median peak SNR of about 18 dB to be reliably right; below 10 dB it never is (Results).
+  - Does Parliament's download start exactly at the asked second? The same offset on every clip would say no.
   - At 0 dB long clips often land 2-13 s off rather than exactly. Interpolating the score peak, or a longer window, might tighten them (D19 still provisional).
   - What a NESO value means: an instant or an average (D17). Matters only for sub-second claims.
-  - Does the Downing Street clip still have hum, and at what UTC time was it recorded?
   - 2014 files: day-first, no offset, probably UK local; unverified, so not ingested.
 
 ## Build order (from the spec)
@@ -42,6 +39,39 @@ _Rewritten each session. Last updated 2026-11-28 (step 5 started, waiting for cl
 
 ## Log
 Newest first. Each entry: goal, what happened, wins, losses and mistakes, and which decisions were made (full reasoning in [decisions.md](decisions.md)).
+
+### 2026-11-28: Real clips, part 1: choosing them and building the tools (build step 5)
+**Goal:** grade at least 3 real UK recordings with known times. First find clips you can download and whose time is known; build what grading needs while you download them.
+
+**What was found**
+- **The spec's demo clip can't be used.** The leaked Downing Street rehearsal (22 Dec 2020) is about 40 seconds as published and no source gives the time of day, only the date. Step 4 says nothing under 2 minutes is confident, and with no known time it can't be graded (D30).
+- **parliamentlive.tv works as a source.** Every sitting since Dec 2007, an index with wall-clock times, and a download form that cuts a section and emails an audio-only link. Its page stores times in UTC (`MeetingEndTime 2026-06-17T18:34:21Z` for a sitting shown as ending 7.34pm BST).
+- **But its form shows times in the viewer's time zone.** The page converts UTC to the browser's local time (`new Date(...).toTimeString()`), so from New York a 14:00 UK start shows as 09:00. Easy to get a clip 5 hours off without noticing.
+- **The licence is stricter than the form's summary (D31).** Use is allowed only "to make a fair and accurate report of parliamentary proceedings", with no editing at all. Analysing privately stands on copyright law's research exceptions rather than the licence; publishing the audio is out either way. So the audio is never altered or published, and the splice demo will join hum curves from two unaltered clips instead.
+- **Five clips chosen,** all 20 minutes, all in already-ingested months (no new NESO downloads), four rooms: a 2020 hybrid committee, the Commons chamber, the Lords chamber and a Commons committee. One GMT date and two BST dates, so a one-hour time-zone slip would show. The fifth covers NESO's own 38 s freeze on 22 Dec 2020, to test masked seconds on real audio. Checked: the other four windows have no masked seconds. List: [step5-clips.csv](step5-clips.csv).
+
+**What was built**
+1. **Reading any file (`enfmatch.audio`, D32):** ffmpeg decodes, mixes to mono and resamples to 4000 Hz straight into numpy; `probe` reports codec, rate, channels and duration.
+2. **Searching across months (`reference.load_span`, `match.search`, D33):** joins month files so a clip over midnight at a month's end is found; a missing month is an error.
+3. **UK time to UTC (`reference.uk_to_utc`):** GMT in winter, BST in summer, refuses the repeated and skipped hours at the clock changes.
+4. **`scripts/grade_clips.py`:** for each clip in the list: every harmonic's median peak SNR, the error against the claimed time searching its day and its month, score, confidence, and a plot of the clip over NESO at the claimed time.
+5. **14 new tests (72 in all).** A known hum survives WAV (stereo, 44.1 kHz), AAC in .m4a and AAC inside an .mp4 video, landing on the exact second. Months join with position still equal to time. Clips 10, 150 and 290 s before a month's midnight are found exactly, as is a real NESO clip over the Nov/Dec 2020 boundary. Time zones convert by season.
+6. **Trial run of the grader** on a fake "real" clip: a hum following NESO from 14:40 BST on 17 Jun 2026, saved as AAC. Error 0 s, confidence 8.0. With the claimed start moved 3 s later it reported -3 s, as it should.
+
+**Wins**
+- Found the time-zone trap in the download form by reading its code, before anyone downloaded a clip 5 hours off.
+- Step 4's results translate directly into a yardstick for real clips (Results): median peak SNR under 10 dB never right, 18 dB and over always.
+- No new reference downloads needed: all clips are in months we have.
+
+**Losses and mistakes**
+- **I first summarised Parliament's terms from the form's short version** and recommended splicing "in analysis only". You questioned it; the full licence turned out stricter (reporting only, no editing). D31 was rewritten before you decided.
+- **The grader's first trial failed:** padding the month search by the clip's length reached into July 2026, which isn't ingested. Now it pads only into ingested months.
+- **One sabotage check was partial (D24):** dropping the last second of the first month at the join failed the position test and two of the three month-boundary clips, but the clip with only 10 s past midnight still passed (8 of those 10 readings are the NaN edge), and so did the real Nov/Dec clip (a 1 s slip in half the clip didn't move the best offset). The position test is the precise guard.
+- The audio timing test checks whole seconds only. A decoder delay of tens of milliseconds (e.g. raw AAC without its padding note) would pass it; step 4's codec test covers that case for AAC.
+
+**Sabotage checks (D24):** the decoder dropping the first 2 s made all three file formats land 2 s off. Treating UK times as UTC failed the time-zone test. The month-join off-by-one: see above.
+
+**Choices made:** D30 and D31 (decided by the owner), D32 (reading and grading, provisional), D33 (joining months).
 
 ### 2026-11-28: Synthetic tests with realistic damage (build step 4)
 **Goal:** find out how the step 3 pipeline holds up on the kind of audio it will really get, draw accuracy charts, and set the "no confident match" threshold from measured false-match rates (the spec's evidence list). Done in the same session as step 3, at your call; `CLAUDE.md` says one step per session, so this entry is kept separate.
@@ -313,6 +343,14 @@ Absent = searching a month the clip isn't in (7,560 searches). Threshold set so 
 
 Held out (thresholds from half the clips, tested on the other half): 0.6-2.1 % of absent searches pass. Of the 4 confident-but-wrong clips of 5 minutes or more, 2 were the right place 2 s off (0 dB, 20 min). Sweep run time: 801 s for 2,520 clips on 14 processes.
 
+### Step 4's yardstick for real clips (computed 2026-11-28 from `out/step4/results.csv`)
+Clips of 5-20 minutes, month search, all damage conditions, grouped by the clip's median peak SNR (the number `grade_clips.py` reports). Pure noise scores about 8.4 dB.
+| Median peak SNR | 10 dB or less | 10-12 dB | 12-14 dB | 18-20 dB | 20-25 dB | over 25 dB |
+|---|---|---|---|---|---|---|
+| Right to +-1 s | 0 % (450 clips) | 34 % (116) | 47 % (94) | 100 % (10) | 100 % (200) | 100 % (390) |
+
+In the noise-only model, median peak SNR is about the band SNR plus 11 dB (band 10 dB -> 21.4 dB peak; 0 dB -> 12.1 dB). The phone chain reads lower (band 20 dB -> 20.0 dB peak).
+
 ### Our pipeline vs Heaton's, same 15 clips (step 3, 2026-11-28)
 22 Dec 2020, seed 0, the same WAV files for both (`uv run scripts/heaton_gb_check.py`, output `out/heaton-gb/summary.csv`). "Day" = searching 22 Dec only, with D10/D13 masks; "month" = searching all of Dec 2020. Best wrong = best score more than 60 s from the true start.
 
@@ -376,6 +414,10 @@ _Concepts in my own words, added as they come up._
 - **Band SNR:** signal-to-noise ratio measured only where you listen. Noise spread over 8,000 Hz puts very little of itself in the 1 Hz around 50 Hz, so a recording can sound noisy and still have a clear hum.
 - **Clock drift (ppm):** parts per million. A clock 50 ppm fast samples slightly too often, so on playback every frequency reads 50 ppm low (2.5 mHz at 50 Hz). Shape-matching barely notices.
 - **High-pass filter:** lets high frequencies through and cuts low ones. Phones use one to remove wind and handling rumble, which also removes most of 50 Hz.
+- **Container vs codec:** a file format like .mp4 or .m4a is a box (the container); inside is a stream compressed by a codec like AAC. ffmpeg opens the box and decodes the stream, which is why one tool reads every format.
+- **Nyquist limit:** a sample rate can only represent frequencies up to half of itself. 4000 Hz covers up to 2000 Hz, far above the 50-150 Hz we need, so decoding at that rate loses nothing we use.
+- **GMT and BST:** UK clocks are on UTC in winter and UTC+1 (British Summer Time) from late March to late October. A UK time without saying which is a one-hour trap; at the autumn change one hour happens twice and is ambiguous.
+- **Peak SNR vs band SNR:** band SNR (step 4's dial) compares the hum with the noise in a 1 Hz band, which we can only know for synthetic clips. Peak SNR (what the extractor measures on any clip) compares each reading's peak with the band's typical bin. Step 4 links the two, so a real clip's peak SNR says how hopeful it is.
 - **Lossy codec (AAC, Opus):** compresses audio by dropping what a listener wouldn't notice. A quiet steady tone under louder sound is exactly that, so a codec can erase hum.
 - **Harmonics:** a repeating wave that isn't a pure sine also contains 2x, 3x, ... its frequency. Mains hum at 50 Hz shows up at 100 and 150 Hz too, moving exactly 2x and 3x as much, so any of them carries the same curve.
 - **Codec priming (padding):** encoders add silence at the start. Containers like .m4a and .ogg record how much so the decoder can trim it; without that every clip comes back tens of milliseconds late.

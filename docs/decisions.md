@@ -10,7 +10,27 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-### D30. Step 5's real clips: four Parliament recordings; the Downing Street video is not one of them (open, step 5)
+Nothing right now.
+
+---
+
+## Decided in step 5 (2026-11-28)
+
+### D32. Reading real files and grading them against a claimed time (provisional; revisit when the clips are graded)
+**Reading:** ffmpeg decodes any file (the container is the file format, e.g. .mp4; the codec is how the sound inside is compressed, e.g. AAC), averages the channels to mono and resamples to **4000 Hz**, piped straight into numpy (`enfmatch.audio.load_audio`). 4000 Hz keeps ffmpeg's anti-aliasing filter (which removes sound above half the sample rate, the Nyquist limit) far from 50-150 Hz, and a 20-minute clip stays 38 MB instead of 460 MB at 48 kHz. Extraction resamples to 1000 Hz itself.
+**Rejected:** a Python audio library (soundfile, librosa): a new dependency that still can't open video, while ffmpeg is already required for step 4's codec tests. Decoding at the file's own rate: 12x the memory for nothing.
+**Measured:** a known hum written as stereo 44.1 kHz WAV, AAC in .m4a and AAC in an .mp4 video comes back on the exact second (`tests/test_audio.py`).
+**Averaging channels** could cancel hum if the two channels carried it in opposite phase. Unlikely for broadcast audio; if a clip's hum is weak, compare the channels separately.
+**Grading:** the claimed start is the time asked for in the download form, in UK time, converted to UTC (`reference.uk_to_utc`; refuses the repeated and skipped hours at the clock changes). The error is found minus claimed, in seconds. As in step 4, "right" means within +-1 s. The server may cut files a few seconds from the asked time; the same offset on every clip would show that, and would then be reported as the download's offset, not the matcher's error. Each clip is searched in its UTC day and its calendar month (D27's confidence was measured for a month).
+**Cost:** the claimed time is only as good as Parliament's cutting, which we can't check independently.
+
+### D33. Searching across months: join the month files (decided)
+A clip near midnight at a month's end straddles two `.npy` files. `reference.load_span(start, end)` loads every month the span touches and joins them end to end; since every month is on the same UTC second grid (D12), position still equals time. `match.search(clip, ref_dir, start, end)` returns the match with its UTC time.
+**A missing month is an error**, not a gap filled with NaN: a silent gap would look like "no match there" instead of "no data there". The grader only extends a search past a month's end when the next month is ingested.
+**Rejected:** one big array of all months (simple, but 10.7 MB per month loaded even for a one-day search, and every new month means rebuilding it).
+**Cost:** D27's thresholds are for one month; spans much longer than a month need a higher threshold (more places for luck).
+
+### D30. Step 5's real clips: four Parliament recordings; the Downing Street video is not one of them (decided by the owner, 2026-11-28: option A)
 **What a graded clip needs:** UK audio, at least 5 minutes (step 4: under 2 minutes is never confident, 5+ minutes is reliable), a start time known to a few seconds in UTC, and a month NESO publishes (2014-01 to 2026-10).
 **The spec's demo candidate fails two of those.** The leaked Downing Street rehearsal (22 Dec 2020) is about 40 seconds as published, and no source gives the time of day it was filmed, only the date. Under D27 a 40 s clip can never be "confident", and with no known time it can't be graded either.
 **Parliament archives fit.** parliamentlive.tv keeps every sitting since Dec 2007. Its download form takes a start and end time and emails a link to an audio-only file. The site stores times in UTC (checked: the 17 Jun 2026 Commons sitting ends at `18:34:21Z`, shown as 7.34pm BST), so the true start is the time asked for, give or take however the server cuts the file. That cut is measured, not assumed: if all four clips land off by the same few seconds, that's the download, not the matcher.
@@ -22,7 +42,7 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 **Recommendation:** A. Try the Downing Street video only as a curiosity if you already have it (search 22 Dec 2020 only, expect "no confident match"). The demo (step 6) moves to whichever Parliament clip has the clearest hum, as the spec already allows ("otherwise a Parliament clip").
 **Risk:** Parliament's broadcast audio is professional (good microphones, digital mixing) and may carry little hum. If none of the four has usable hum, that's a real result to report, and B becomes the fallback.
 
-### D31. Parliament's licence: never alter their audio, never publish it; the splice demo joins ENF curves instead (open, matters at step 6 but shapes step 5)
+### D31. Parliament's licence: never alter their audio, never publish it; the splice demo joins ENF curves instead (decided by the owner, 2026-11-28: option A)
 **What the licence says.** The download form summarises it; the full [Downloading and Sharing Terms and Conditions](https://www.parliament.uk/site-information/copyright-parliament/pru-licence-agreements/downloading--sharing-terms--conditions/) are stricter:
 - 1.1: the material may be used **only to make a fair and accurate report of parliamentary proceedings**. Dating a recording by its hum is not that.
 - 2.1: you may not "edit, alter, add to, distort, or digitally manipulate the material in any way", except to select excerpts; and not reproduce it out of context.

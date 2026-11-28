@@ -237,3 +237,59 @@ def load_month(ref_dir: Path, month: str, *, mmap: bool = False) -> np.ndarray:
     if f.dtype != np.float32 or len(f) != start.days_in_month * SECONDS_PER_DAY:
         raise ReferenceFormatError(f"{month}.npy: wrong dtype or length")
     return f
+
+
+def months_between(start: pd.Timestamp, end: pd.Timestamp) -> list[str]:
+    """'YYYY-MM' of every UTC month touched by the seconds [start, end)."""
+    first = start.tz_convert("UTC").tz_localize(None).to_period("M")
+    last = (end.tz_convert("UTC") - pd.Timedelta(seconds=1)).tz_localize(None)
+    last = last.to_period("M")
+    return [str(p) for p in pd.period_range(first, last, freq="M")]
+
+
+def load_span(
+    ref_dir: Path, start: pd.Timestamp, end: pd.Timestamp
+) -> tuple[pd.Timestamp, np.ndarray]:
+    """Reference seconds from start up to (not including) end, across months.
+
+    Each month is its own file (D12), so a span that crosses midnight at a
+    month's end is the tail of one array joined to the head of the next. Both
+    are on the same UTC second grid, so joining them end to end keeps every
+    position equal to a time. Returns the (whole-second, UTC) start and the
+    float64 array; element n is n seconds after it. A missing month is an
+    error, not a gap: a silent gap would look like "no match there".
+    """
+    start = pd.Timestamp(start).tz_convert("UTC").floor("s")
+    end = pd.Timestamp(end).tz_convert("UTC").ceil("s")
+    if end <= start:
+        raise ValueError("end must be after start")
+    parts = []
+    for month in months_between(start, end):
+        if not (ref_dir / f"{month}.npy").exists():
+            raise FileNotFoundError(
+                f"{month} not ingested: run `uv run scripts/download_neso.py "
+                f"{month}` then `uv run scripts/ingest_neso.py "
+                f"data/reference/uk/f-{month}.csv`"
+            )
+        parts.append(load_month(ref_dir, month, mmap=True))
+    first_month = start.normalize().replace(day=1)
+    a = int((start - first_month).total_seconds())
+    b = a + int((end - start).total_seconds())
+    joined = np.concatenate(parts)
+    return start, joined[a:b].astype(np.float64)
+
+
+def uk_to_utc(s: str) -> pd.Timestamp:
+    """A UK wall-clock time 'YYYY-MM-DD HH:MM:SS' -> UTC.
+
+    UK clocks show GMT (= UTC) in winter and BST (UTC+1) from the last Sunday
+    of March to the last Sunday of October. Parliament's pages and download
+    form show UK times. The hour repeated when clocks go back is ambiguous and
+    the hour skipped when they go forward doesn't exist: both are refused.
+    """
+    t = pd.Timestamp(s)
+    if t.tzinfo is not None:
+        raise ValueError("expected a time without a zone (UK local)")
+    return t.tz_localize(
+        "Europe/London", ambiguous="raise", nonexistent="raise"
+    ).tz_convert("UTC")
