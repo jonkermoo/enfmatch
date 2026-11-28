@@ -10,14 +10,34 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-### D23. Continuous integration now? (open; recommendation: yes, a small one)
-D11 deferred CI "until the first real test". That trigger has now fired: step 3 added 44 tests.
-**Options:**
-- **GitHub Actions running the check command on every push** (free for public repos). Third-party actions pinned to a full commit SHA, not a tag (a retagged action is a known supply-chain attack). The NESO-based tests skip there, since reference data is never committed (D21), so CI runs only the synthetic tests.
-- **Keep running checks by hand before each commit**, as now. Free, but it relies on remembering, and a portfolio repo with a green badge reads better.
+Nothing right now.
 
-**Recommendation:** add it, as its own small change at the start of step 4 (not mixed into step 3). Cost: one YAML file and about 1 minute per push.
-**Would change if:** you'd rather keep the repo free of CI config until the README step.
+---
+
+## Decided after step 3 (2026-11-28)
+
+### D23. Continuous integration: a small GitHub Actions check (decided by the owner, 2026-11-28; built at the start of step 4)
+**What CI is:** continuous integration means a server runs your checks automatically every time code reaches the shared repo, so a broken change is flagged within minutes. Without it, the checks only happen when someone remembers to run them. "CD" (continuous delivery or deployment) is the next stage: automatically packaging or releasing the software after the checks pass. enfmatch has nothing to deploy, so this is CI only.
+**Why now:** D11 deferred CI "until the first real test". That trigger fired in step 3, which added 44 tests.
+**Options:**
+- **GitHub Actions running the check command on every push** (free for public repos). Picked.
+- **Keep running checks by hand before each commit.** Free, but it relies on remembering. A portfolio repo with a green badge also reads better.
+
+**How:** one workflow file (`.github/workflows/check.yml`) that installs uv and Python 3.12, then runs `uv run ruff check && uv run ruff format --check && uv run pytest` on each push and pull request. Third-party actions are pinned to a full commit SHA, not a tag, because a retagged action is a known supply-chain attack. The NESO-based tests skip there, since reference data is never committed (D21), so CI runs only the synthetic tests. That's a known gap: CI can't see a regression that shows only on real data.
+**Cost:** one YAML file, about 1 minute of GitHub's machines per push.
+**When:** the first change of step 4, committed on its own (one build step per session).
+**Would change if:** CI runs get slow enough to matter (then cache the uv environment), or real-data tests need to run too (that would need a cached NESO download in CI).
+
+### D24. Sabotage-check the tests that guard a known failure (decided by the owner, 2026-11-28)
+**What it is:** break the code on purpose, in exactly the way a test is meant to catch, and confirm the test fails. The formal name is **mutation testing** (each deliberate break is a "mutant"; a test that fails on it has "killed" it). A test that still passes on broken code only looks like protection. Step 3's review did this twice: a Heaton-style causal filter (answers 5-6 s early) and start-of-window labels (8 s off). The ±1 s known-answer test failed both, which is the evidence it guards what D16 says.
+**Options:**
+- **By hand, for the tests that guard a named bug** (a delay, an offset, a sign, a unit), recorded in the journal entry with what was broken and what the test reported. Picked.
+- **A mutation-testing tool** (e.g. `mutmut`) that edits every line automatically and re-runs the suite. Thorough, but it makes hundreds of mutants, our suite takes ~25 s, and most mutants (changing a log message, say) say nothing useful. Not now.
+- **Don't**, and trust a test that passes. That's how a test with a wrong tolerance or a mis-aimed assert survives.
+
+**Rule:** when a test is written to catch a specific failure, the session that writes it breaks the code that way once, checks the test fails, records it, then restores the code. Sabotage lives in a scratch script or a throwaway edit, never in a commit.
+**Cost:** a few minutes per guarded test.
+**Would change if:** the suite gets fast enough, and the code big enough, that a tool's coverage beats picking breaks by hand.
 
 ---
 
@@ -151,7 +171,7 @@ To build a hum that "follows NESO", each second's value is treated as the freque
 **When:** now, not "start of step 3" as first written. The D10 masking code is real logic and gets the first real test. **That original timing was a mistake on my part.**
 **Tools (vetted on PyPI):** pytest 9.2.0, ruff 0.17.6 (replaces flake8, black and isort). Deferred:
 - `hypothesis` (property-based tests): when step 3-4 needs it.
-- CI (GitHub Actions, free for public repos): with the first real test. **That trigger fired in step 3; see D23 (open).**
+- CI (GitHub Actions, free for public repos): with the first real test. **That trigger fired in step 3; see D23 (decided: added at the start of step 4).**
 - A type checker (mypy 2.4.1 if any): types can't see unit or offset bugs (everything is "float array"), and pandas typing is noisy. Revisit at the end of step 3.
   **Revisited at the end of step 3: still deferred.** Every bug step 3 hit was a number or a time (a guessed threshold, a lag estimate that rewarded smoothing, a clip placed in a spike burst); none was a type error. Revisit if the CLI grows real argument and file handling.
 

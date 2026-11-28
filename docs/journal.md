@@ -5,7 +5,7 @@ The project's running record: where things stand, what happened, what we found, 
 ## Where things stand
 _Rewritten each session. Last updated 2026-11-28 (end of step 3)._
 
-> **Needs your call: D23, continuous integration.** D11's trigger for CI ("the first real test") has fired: there are now 44. **Recommendation:** a small GitHub Actions workflow that runs the check command on every push, with actions pinned to commit SHAs, added as its own change at the start of step 4. Options and costs are in [decisions.md](decisions.md#d23-continuous-integration-now-open-recommendation-yes-a-small-one).
+> **Nothing needs your call right now.** D23 (CI: a GitHub Actions check on every push) was decided on 2026-11-28 and is the first change of step 4. D24 makes sabotage checks a standing practice.
 
 - **Phase:** Great Britain MVP, step 3 done; step 4 next.
 - **Done:**
@@ -18,7 +18,7 @@ _Rewritten each session. Last updated 2026-11-28 (end of step 3)._
     - `match`: NaN-aware Pearson at every offset via FFT sums (D20): a month in 0.3-0.5 s.
     - `synth`: the known-answer hum, a grid-like test curve, and a fair lag estimate (D22).
     - On Heaton's 15 GB clips: **0 s error on all 15**, searching one day or the whole month; his are -5 to -6 s.
-- **Next:** step 4 in its own session: synthetic tests with realistic damage (clock drift, phone high-pass, compression, distortion, noise) and accuracy charts; calibrate the "no confident match" threshold and D10's 80 % from false-positive rates. Start with D23 if you agree.
+- **Next:** step 4 in its own session: synthetic tests with realistic damage (clock drift, phone high-pass, compression, distortion, noise) and accuracy charts; calibrate the "no confident match" threshold and D10's 80 % from false-positive rates. Start by adding CI (D23), as its own commit. Sabotage-check each new guard test (D24).
 - **Open questions:**
   - Margins didn't improve with the better extraction (smallest gap 0.026 on a month search, vs 0.030 for Heaton on a day). Is Pearson's r the right confidence scale, or should step 4 use something like how many standard deviations the best stands above all other offsets?
   - What a NESO value means: an instant or an average (D17). Matters only for sub-second claims.
@@ -80,7 +80,7 @@ Newest first. Each entry: goal, what happened, wins, losses and mistakes, and wh
 - Re-ran `scripts/heaton_gb_check.py`: every error, score, gap and lag in Results came out the same. Timings were within about 5 % (ours 0.07-0.24 s per clip for a day, 0.33-0.52 s for the month; Heaton 3.1-5.8 s).
 - One fix: D23 said "45 tests"; it's 44 (the deleted smoke test was the 45th).
 
-**Choices made:** D18 (scipy), D19 (extraction settings, provisional), D20 (matching), D21 (known-answer test data), D22 (fair lag measurement); D13's rule settled; D8 done; D11's type checker revisited (still deferred). **Open:** D23 (CI).
+**Choices made:** D18 (scipy), D19 (extraction settings, provisional), D20 (matching), D21 (known-answer test data), D22 (fair lag measurement); D13's rule settled; D8 done; D11's type checker revisited (still deferred). After the review, the owner decided D23 (CI at the start of step 4) and D24 (sabotage-check guard tests, by hand).
 
 ### 2026-11-28: Heaton's enf-matching as a benchmark (build step 2)
 **Goal:** run an existing tool end to end, so step 3 has a second opinion to compare against and a list of pitfalls to avoid.
@@ -303,7 +303,8 @@ _Concepts in my own words, added as they come up._
 - **NaN-aware statistics with masks:** set missing values to 0 and carry a separate 1/0 "valid" curve. Correlating with the mask counts how many seconds overlap at each offset, so every sum uses only the seconds valid in both.
 - **Smoothing is not error (but it looks like it):** a 16 s reading averages 16 s of change. Compared with the raw truth it looks 3 mHz wrong; compared with the truth as a 16 s window would see it, 0.4 mHz. Judge a measurement against what it can possibly see.
 - **Estimator bias:** a way of measuring can have its own bias. Shifting a curve by a fraction of a second also smooths it, which made a no-lag curve look ±0.45 s off. Check the ruler before trusting it.
-- **Sabotage (mutation) testing:** break the code on purpose in the way a test is meant to catch, and check the test fails. A test that still passes on broken code is decoration.
+- **Sabotage (mutation) testing:** break the code on purpose in the way a test is meant to catch, and check the test fails. A test that still passes on broken code is decoration. Now a project rule (D24).
+- **CI vs CD:** CI (continuous integration) runs the checks automatically on every push, so a broken change is flagged in minutes. CD (continuous delivery or deployment) automatically packages or ships the software after the checks pass. We need only CI: there's nothing to deploy.
 - **Ornstein-Uhlenbeck process:** a random wander with a pull back to the middle: each step adds noise and moves slightly towards the mean. A simple stand-in for grid frequency in tests.
 
 - **ENF (Electric Network Frequency):** the grid's real frequency wanders around 50/60 Hz as supply and demand shift. It's the same everywhere on one grid, so it works as a time fingerprint that recordings pick up as hum.

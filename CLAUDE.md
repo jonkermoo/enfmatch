@@ -38,4 +38,5 @@ Teach through the decisions, not through exercises: don't hand the owner code to
 - Timestamps are UTC everywhere internally.
 - Reference data and media clips are never committed (`data/reference/`, `data/samples/` are gitignored); download scripts are.
 - No AI attribution in commits, PRs or docs.
+- A test written to catch a specific failure (a delay, an offset, a sign, a unit) gets a sabotage check: break the code that way once, confirm the test fails, record it in the journal, restore (D24). Never commit the sabotage.
 - The tool says "no confident match" rather than guess; thresholds come from measured false-positive rates.
