@@ -17,6 +17,8 @@ Commit it with the work.
 ## Commands
 - Environment: Python 3.12 via `uv` (system Python is 3.9). `uv run ...`
 - Check everything: (not set up yet; add here once tests exist)
+- Reference data: `uv run scripts/download_neso.py 2020-12` (or `--list`), then `uv run scripts/inspect_neso.py data/reference/uk/f-2020-12.csv` and `uv run scripts/plot_day.py 2020-12-22`.
+- NESO timestamps: 2018 and 2019 files carry a `+0100`/`+0000` offset (2014-2017 not checked yet); 2020 onward have none and are UTC. Frozen stretches (same value for 30 s or more) are logger gaps, not data.
 
 ## Conventions
 - Timestamps are UTC everywhere internally.
