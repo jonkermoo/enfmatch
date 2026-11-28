@@ -15,19 +15,19 @@ Found while investigating D10: single readings 20-60 mHz away from both neighbou
 **Options:** mask them as NaN like frozen stretches (consistent with D10); smooth them with a median filter (replaces each value with the middle of its neighbours, which removes lone spikes but also blunts real fast changes); leave them, since one bad second in a 10-minute window barely moves a correlation score.
 **Not yet investigated:** how often they'd change a match. To decide with numbers at the start of step 3.
 
-### D16. How our extraction avoids the filter delay (open, before step 3; recommendation below)
+---
+
+## Decided in step 2 (2026-11-28)
+
+### D16. How our extraction avoids the filter delay (decided 2026-11-28: zero-phase filtering)
 **The problem (measured in step 2):** Heaton's bandpass filter is *causal*: it only looks at the past. A causal filter delays what passes through it, and a very narrow one (his is 0.4 Hz wide) delays it a lot: 5.1 s at 50 Hz, rising to 6.8 s near the band edges. Matching against NESO, his answers were 5-6 s early on all 15 synthetic GB clips (3 s early through the wider 100 Hz filter). The delay changes with frequency, so it bends the curve as well as shifting it.
 **Options:**
 - **Zero-phase filtering** (scipy `sosfiltfilt`): run the filter forwards, then backwards over the result. The two delays cancel exactly, at every frequency. Cost: needs the whole clip in memory (fine for files), twice the filtering time, and the edges need care.
 - **No time-domain bandpass at all:** the STFT already separates frequencies, so just read the bins near 50 Hz. Cost: strong low-frequency noise (rumble, speech) can leak into neighbouring bins; the filter's job was to remove it first.
 - **Subtract a known delay:** compute the filter's group delay and shift the answer back. Cost: the delay depends on frequency, so a single correction is only right near 50.000 Hz; it's a patch on a bent curve.
 
-**Recommendation:** zero-phase filtering, with a known-answer test asserting a synthetic clip lands within ±1 s. That test would have caught Heaton's 5 s bias on its first run.
+**Decision (owner, 2026-11-28):** zero-phase filtering, with a known-answer test asserting a synthetic clip lands within ±1 s. That test would have caught Heaton's 5 s bias on its first run.
 **Would change if:** step 4's degraded clips show the filter isn't needed (then drop it, which is simpler).
-
----
-
-## Decided in step 2 (2026-11-28)
 
 ### D14. Heaton's enf-matching: run and read only, outside the repo (decided)
 [robert/enf-matching](https://github.com/robert/enf-matching) has no license. Without one, copyright law gives us no right to copy or adapt it, only to read it and run our own copy. So it's cloned at `../third_party/enf-matching` (outside this repo, never committed), and our code touches it only by running it: `scripts/heaton_driver.py` (ours, MIT) imports his `main.py` from his folder, in his own environment, and calls its functions. Nothing of his is pasted, translated or paraphrased into `src/`.
