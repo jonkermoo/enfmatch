@@ -14,6 +14,13 @@ Before ending any session that did work, update `docs/journal.md`:
 - Put measured numbers in **Results** and new concepts in **What I've learned** (plain words, one or two lines each).
 Commit it with the work.
 
+## How to teach (owner's rule)
+Teach through the decisions, not through exercises: don't hand the owner code to write.
+- Record every real choice (technology, method, approach) in `docs/decisions.md`: options weighed, what was picked, why, its cost, and what would change it. Mark each decided, provisional or open.
+- Each journal log entry has **Wins** and **Losses and mistakes** sections. Record failures honestly, including your own.
+- List decisions that need the owner's call at the top of **Where things stand**, with a recommendation.
+- When the owner's choice (or the spec's) has a better alternative, say so with the reason, then follow their call.
+
 ## Commands
 - Environment: Python 3.12 via `uv` (system Python is 3.9). `uv run ...`
 - Check everything: (not set up yet; add here once tests exist)
