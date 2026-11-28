@@ -10,7 +10,68 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-Nothing right now.
+### D28. How strict should "confident" be? (open; recommendation: keep 1 % for now, decide with a bigger measurement before the README)
+D27 sets the threshold so about **1 in 100** searches of a month the clip isn't in still says "confident". That's the right order for a learning tool, but a dating claim shown in a README or demo invites a stricter bar.
+**Options:**
+- **1 % per month searched (now).** Accepts 49-52 % of 5-20 minute clips across the whole test suite (92-95 % of the ones it gets right).
+- **0.1 %.** Safer, accepts fewer. Can't be set honestly yet: it needs the top 0.1 % of false matches, and 1,260 absent searches per clip length put only one or two searches up there.
+- **Per use:** 1 % for exploring, 0.1 % for anything presented as evidence.
+
+**Recommendation:** keep 1 % (provisional). Before step 7's README, re-run the sweep's absent searches against all 15 other months per clip (about 38,000 searches, ~20 minutes), then pick between 1 % and 0.1 % from the measured cost in accepted clips.
+**Would change if:** you'd rather settle it now on principle (then 0.1 %, and I'd do the bigger run first).
+
+---
+
+## Decided in step 4 (2026-11-28)
+
+### D25. The damage model for synthetic clips (provisional; step 5's real clips test it)
+Applied in the order a real recording meets them, at 16 kHz (phone-call rate; both codecs accept it):
+| Stage | Model | Why this one |
+|---|---|---|
+| Hum | 50 Hz + 100 Hz (30 %) + 150 Hz (10 %) following NESO (D17) | Mains hum carries harmonics; the 150 Hz one gives the picker (D26) something to find |
+| Clock drift | ±50 ppm (the spec's figure), random sign | A cheap clock off by 50 ppm makes 50 Hz read 2.5 mHz low and stretches 20 min by 0.06 s |
+| Noise | White, set by **SNR in a 1 Hz band around 50 Hz**: +30 to -10 dB | A whole-recording SNR would mostly measure noise far from 50 Hz, which the bandpass removes anyway, and would change with sample rate. The 1 Hz band is what extraction sees |
+| Distortion | `tanh` soft clip, driven hard (99.9th percentile to 3x) | An overloaded preamp; it bends the wave and adds odd harmonics |
+| High-pass | Butterworth order 4 at 150 Hz, causal (forwards only, as a phone runs it) | 50 Hz loses ~38 dB, 100 Hz ~14 dB. Its delay is milliseconds, far below 1 s |
+| Saving | Scale to 90 % of full scale, round to 16-bit | Every real file is quantised |
+| Codec | AAC 64 kbps (.m4a) or Opus 24 kbps voip (.ogg), ffmpeg round trip | Typical phone and web audio. The containers record the codec's start-up padding and the decoder trims it: measured 0 samples of delay (raw ADTS AAC would add ~64 ms) |
+| "Phone (all)" | drift + distortion + high-pass + Opus together | The realistic worst case |
+
+**Rejected:** speech or music as the noise (more realistic in spectrum, but the band SNR already captures what extraction sees, and the band is 1 Hz wide); real phone recordings (that's step 5).
+**AAC encoder setting:** ffmpeg's own AAC encoder (ffmpeg 9.1) stalled for minutes even on 5 s of noise at 16 kHz with its default bit-allocation search ("twoloop"). The sweep uses `-aac_coder fast`; every ffmpeg call also has a 120 s time limit so a stall fails loudly. Real phones use other AAC encoders, so this is a stand-in.
+**Cost:** white noise is a simplification, and the absolute SNR numbers only mean something relative to this model. ffmpeg isn't in CI, so the codec tests skip there.
+**Would change if:** step 5's real clips fail at band SNRs where this model says they should work.
+
+### D26. Pick the harmonic with the clearest hum (decided)
+A phone's high-pass followed by a lossy codec erases 50 Hz: the high-pass shrinks the hum to a few 16-bit steps and the codec drops what's left (a quiet steady tone is exactly what it's designed to drop). Measured: at 10 dB band SNR, high-pass alone or Opus alone left the answer exact, but together all three harmonics failed. At 20 dB the 100 Hz harmonic survived (peak SNR 20.4 dB vs 9.4 dB at 50 Hz) and found the right second.
+**How:** `extract_best_harmonic` extracts at 50, 100 and 150 Hz and keeps the one with the highest median **peak SNR**: how far each reading's peak stands above the typical bin of its band, in dB. Pure noise scores about 8 dB, so a real hum is easy to tell apart. All three report the fundamental, so the matcher doesn't care which was used.
+**Measured choice:** the phone chain picked 100 Hz (58 %) or 150 Hz (40 %); every other condition 50 Hz about 75 % of the time. Most of the rest are hopeless clips (≤ -5 dB) where all three are noise.
+**Rejected for now:** combining harmonics (weighting each by its SNR). Better in the literature, but more to explain and test; worth trying if step 5's clips have hum split across harmonics.
+**Cost:** three extractions instead of one (about 0.1 s extra on a 20-minute clip). A steady machine tone near 100 or 150 Hz could win the vote and give a wrong curve.
+
+### D27. Confidence: the Fisher-z margin, with a threshold by clip length (provisional; see D28)
+**What was measured:** for every clip, a search of three months it is *not* in ("absent", 7,560 searches). Any answer there is a false match, so they show how good a false match can look. A good confidence measure lets right answers through and keeps absent ones out.
+**Four candidates, each with its threshold set so 1 % of absent searches pass:**
+| Measure | Right and confident (all 2,520 clips) | Wrong but confident |
+|---|---|---|
+| Best r | 0.8 % | 0.91 % |
+| Margin, r best - r best wrong | 16.5 % | 1.47 % |
+| Peak height (standard deviations above all offsets) | 0.0 % | 1.03 % |
+| **Fisher-z margin x sqrt(readings)** | **29.1 %** | **0.36 %** |
+
+(At most 34 % of clips were right at all; the rest were too short or too noisy.)
+**Fisher z:** `atanh(r)` stretches the scale near 1, where our scores live, so a 0.99 vs 0.98 gap counts for more than 0.50 vs 0.49. That's why it beats the raw margin.
+**Why a table, not sqrt(readings):** one shared threshold on the sqrt-scaled measure let 4 % of absent 20-minute clips through and 0.1 % of short ones. Neighbouring readings aren't independent (their 16 s windows overlap, and the grid wanders slowly), so more readings add less evidence than sqrt(n) assumes. No power of n evened it out: the false-match margin falls from 30 s to 5 minutes, then stays flat. So the threshold is the measured 99th percentile of the absent Fisher-z margin at each length, interpolated on a log scale: 0.246 at 2 min, 0.193 at 5, 0.196 at 10, 0.189 at 20 (`enfmatch.match.CONF_N`, `CONF_Z`). `Match.confidence` is the margin divided by that threshold; 1 or more is confident.
+**Minimum length:** under 105 valid readings (about 2 minutes) nothing is confident. At 30-60 s no right answer passed, but 1-2 % of wrong ones did.
+**Held-out check:** thresholds set on half the clips let 0.6-2.1 % of the other half's absent searches through (about 1 %, within sampling noise), and the thresholds moved by about ±0.03 between halves.
+**Cost:** valid for searching one month. A day is 30x fewer chances, so it's conservative there; a year would need a higher threshold. Tied to D25's damage model.
+**Would change if:** step 5's real clips show false matches passing, or D28 tightens the target.
+
+### D10 update (step 4): the 80 % rule can't be calibrated from false matches, and doesn't need to be
+The plan was to calibrate D10's 80 % from false-positive rates. Measured: in the worst month (Dec 2020, 20-minute clips) 0.93 % of offsets touch a masked second and only 0.20 % fall below 80 % valid; in most months under 0.5 % touch one at all. Too few to move any false-match rate. **Kept at 80 %**; revisit only if a month with large gaps turns up.
+
+### D29. Step 4 charts are committed in `docs/figures/` (decided)
+`out/` is gitignored and regenerated, but the README (step 7) needs the charts, so `scripts/step4_report.py` writes them to `docs/figures/` (two PNGs, ~310 KB). The raw results (`out/step4/results.csv`, 2.7 MB) stay out of git: `scripts/degradation_sweep.py` regenerates them in ~13 minutes, with fixed seeds.
 
 ---
 
@@ -63,6 +124,7 @@ Needed for zero-phase filtering (D16), filter design, resampling and FFT correla
 
 **Measured (synthetic, clean):** 0.4 mHz RMS error against what an ideal 16 s window would read, no lag (0.00-0.05 s). Details in the journal's Results.
 **Would change if:** step 4's noisy or compressed clips favour a different window (8-20 s is the usual range) or using several harmonics together.
+**Step 4:** the harmonic is now picked per clip (D26). The window wasn't tuned: no damage condition pointed at it, and 16 s keeps the Heaton comparison fair. Still provisional.
 
 ### D20. Matching: NaN-aware Pearson for every offset at once (decided)
 **How:** Pearson's r at one offset needs six sums over the overlap: the count of seconds valid in both, each curve's sum, each curve's sum of squares, and the sum of products. Computing each sum for *every* offset is a cross-correlation, and the FFT does a cross-correlation in N log N steps instead of N x n (the convolution theorem: sliding-and-multiplying becomes plain multiplication after an FFT). Missing seconds are handled by setting them to 0 and correlating a separate valid/invalid (1/0) mask, so they drop out of every sum.

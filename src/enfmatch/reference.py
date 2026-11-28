@@ -226,9 +226,13 @@ def ingest_csv(csv: Path, out_dir: Path) -> IngestReport:
     )
 
 
-def load_month(ref_dir: Path, month: str) -> np.ndarray:
-    """Load one ingested month (float32, NaN = masked). month is 'YYYY-MM'."""
-    f = np.load(ref_dir / f"{month}.npy")
+def load_month(ref_dir: Path, month: str, *, mmap: bool = False) -> np.ndarray:
+    """Load one ingested month (float32, NaN = masked). month is 'YYYY-MM'.
+
+    mmap=True maps the file instead of reading it: pages load on first use,
+    and processes that map the same file share one copy in memory.
+    """
+    f = np.load(ref_dir / f"{month}.npy", mmap_mode="r" if mmap else None)
     start = pd.Timestamp(f"{month}-01", tz="UTC")
     if f.dtype != np.float32 or len(f) != start.days_in_month * SECONDS_PER_DAY:
         raise ReferenceFormatError(f"{month}.npy: wrong dtype or length")

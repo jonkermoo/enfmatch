@@ -3,40 +3,81 @@
 The project's running record: where things stand, what happened, what we found, and what I learned. Updated at the end of every working session. Every choice and its reasoning is in [decisions.md](decisions.md).
 
 ## Where things stand
-_Rewritten each session. Last updated 2026-11-28 (end of step 3)._
+_Rewritten each session. Last updated 2026-11-28 (end of step 4)._
 
-> **Nothing needs your call right now.** D23 (CI: a GitHub Actions check on every push) was decided on 2026-11-28 and is the first change of step 4. D24 makes sabotage checks a standing practice.
+> **Needs your call:**
+> 1. **Let me push the CI file.** GitHub refused the push: this machine's `gh` login lacks the `workflow` permission, which is needed to add files under `.github/workflows/`. Run `gh auth refresh -h github.com -s workflow` (it opens your browser), then I push. Until then step 4 is committed locally only.
+> 2. **D28: how strict "confident" should be.** **Recommendation:** keep 1 % false matches per month searched for now, and settle 1 % vs 0.1 % with a bigger measurement before the README ([decisions.md](decisions.md#d28-how-strict-should-confident-be-open-recommendation-keep-1--for-now-decide-with-a-bigger-measurement-before-the-readme)).
 
-- **Phase:** Great Britain MVP, step 3 done; step 4 next.
+- **Phase:** Great Britain MVP, step 4 done; step 5 next.
 - **Done:**
-  - Brief, spec, public repo, MIT license. `uv` project (Python 3.12; numpy, pandas, matplotlib, scipy; dev: pytest, ruff).
+  - Brief, spec, public repo, MIT license. `uv` project (Python 3.12; numpy, pandas, matplotlib, scipy; dev: pytest, ruff). CI workflow written (D23), not yet pushed.
   - Step 1: NESO data, UTC (D7), frozen stretches (D10), tests and lint (D11), one `.npy` per month (D12).
   - Step 2: Heaton's enf-matching benchmarked; his causal filter makes GB answers 5-6 s early (D14-D16).
-  - Step 3: our own pipeline in `src/enfmatch/`, 44 tests:
-    - `reference`: one NESO parser for every script (D8 done), the D10 and D13 masks, ingest to `data/reference/uk/YYYY-MM.npy` with D12's loud checks. 16 months ingested; 2014 refused (unverified time zone).
-    - `extract`: resample to 1000 Hz, zero-phase bandpass (D16), 16 s Hann windows centred on whole seconds, NaN edges, log-parabolic peak (D19).
-    - `match`: NaN-aware Pearson at every offset via FFT sums (D20): a month in 0.3-0.5 s.
-    - `synth`: the known-answer hum, a grid-like test curve, and a fair lag estimate (D22).
-    - On Heaton's 15 GB clips: **0 s error on all 15**, searching one day or the whole month; his are -5 to -6 s.
-- **Next:** step 4 in its own session: synthetic tests with realistic damage (clock drift, phone high-pass, compression, distortion, noise) and accuracy charts; calibrate the "no confident match" threshold and D10's 80 % from false-positive rates. Start by adding CI (D23), as its own commit. Sabotage-check each new guard test (D24).
+  - Step 3: our own pipeline in `src/enfmatch/` (`reference`, `extract`, `match`, `synth`): 0 s error on Heaton's 15 clips, his are -5 to -6 s (D18-D22).
+  - Step 4: realistic damage (`degrade`, D25), harmonic picking (D26), a measured confidence rule (D27), a 2,520-clip sweep with charts in `docs/figures/`. 58 tests.
+    - With a hum at least 10 dB above the noise in its 1 Hz band, clips of 5 minutes or more are right to the second in every single-damage condition. The full phone chain needs 20 dB.
+    - Under 2 minutes it doesn't work: 30 s clips are never right, 1 minute rarely.
+    - "Confident" lets through about 1 % of searches in a month the clip isn't in, and 92-95 % of the 5-20 minute clips it gets right.
+- **Next:** step 5 in its own session: real UK clips with known times, graded. Before it: push CI (above). Step 5 will also need month-boundary searching (below) and is where D25's damage model meets reality.
 - **Open questions:**
-  - Margins didn't improve with the better extraction (smallest gap 0.026 on a month search, vs 0.030 for Heaton on a day). Is Pearson's r the right confidence scale, or should step 4 use something like how many standard deviations the best stands above all other offsets?
+  - D28: 1 % or 0.1 % false matches for "confident"?
+  - Real recordings: do their hum SNRs sit above or below the 10 dB this suite says is needed? Step 5 measures it (the extractor reports a peak SNR per reading).
+  - A clip that crosses midnight at the end of a month can't be found yet: the matcher searches one month's array. Joining neighbouring months is a small change, needed for step 5.
+  - At 0 dB long clips often land 2-13 s off rather than exactly. Interpolating the score peak, or a longer window, might tighten them (D19 still provisional).
   - What a NESO value means: an instant or an average (D17). Matters only for sub-second claims.
   - Does the Downing Street clip still have hum, and at what UTC time was it recorded?
   - 2014 files: day-first, no offset, probably UK local; unverified, so not ingested.
-  - A clip that crosses midnight at the end of a month can't be found yet: the matcher searches one month's array and needs the whole clip inside it. Joining neighbouring months is a small change, wanted by step 5 at the latest.
 
 ## Build order (from the spec)
 1. [x] Reference data: download, check time zone, plot a day
 2. [x] Run an existing tool (Heaton's enf-matching) end to end as a benchmark
 3. [x] Our own extraction + matching
-4. [ ] Synthetic tests with realistic degradation; accuracy charts
+4. [x] Synthetic tests with realistic degradation; accuracy charts
 5. [ ] Real UK clips with known times, graded
 6. [ ] Demo: one real clip matched, a wrong date rejected, a splice caught
 7. [ ] README + demo video
 
 ## Log
 Newest first. Each entry: goal, what happened, wins, losses and mistakes, and which decisions were made (full reasoning in [decisions.md](decisions.md)).
+
+### 2026-11-28: Synthetic tests with realistic damage (build step 4)
+**Goal:** find out how the step 3 pipeline holds up on the kind of audio it will really get, draw accuracy charts, and set the "no confident match" threshold from measured false-match rates (the spec's evidence list). Done in the same session as step 3, at your call; `CLAUDE.md` says one step per session, so this entry is kept separate.
+
+**What was built**
+1. **CI (D23):** `.github/workflows/check.yml` runs the check command on every push, actions pinned to commit SHAs (`checkout` v7.0.1; `setup-uv` v10.3.3, not the 8-day-old v10.4.0). Committed, **not pushed**: see Losses.
+2. **Damage (`enfmatch.degrade`, D25):** clock drift (in `synth_hum`), noise set by its SNR in a 1 Hz band around 50 Hz, soft-clip distortion, a phone's 150 Hz high-pass, 16-bit saving, and AAC or Opus through ffmpeg.
+3. **Harmonic picking (D26):** `extract_best_harmonic` reads 50, 100 and 150 Hz and keeps the one whose peaks stand highest above the noise. Each reading now carries its peak SNR.
+4. **Confidence (D27):** `Match.confidence` (1 = threshold) and `Match.confident`, from the Fisher-z margin and a threshold table by clip length. Nothing under ~2 minutes is confident.
+5. **The sweep:** `scripts/degradation_sweep.py` builds 2,520 clips: 7 conditions x 6 band SNRs (+30 to -10 dB) x 6 lengths (30 s to 20 min) x 10. Each comes from a random start in one of the 16 ingested months, masked seconds and all. Each clip is searched in its own day, its own month, and 3 months it isn't in. That's 12,600 searches in 13 minutes on 14 processes. `scripts/step4_report.py` turns the results into tables, the threshold check and two charts.
+6. **Tests:** 14 new (58 in all). The noise level is calibrated; the drift sign is right; the high-pass and distortion do what they claim; the codecs keep timing; the picker picks; damaged clips land within ±1 s; and confidence accepts a clean 5-minute clip, rejects an absent one and never accepts a 1-minute one.
+
+**What happened**
+- **One kind of damage alone barely matters; noise decides.** Drift, distortion, high-pass, AAC and Opus each leave 5-20 minute clips 100 % right at 10 dB band SNR and above, the same as noise alone. Below -5 dB nothing works.
+- **Damage together is far worse than one at a time.** The high-pass shrinks the 50 Hz hum to a few 16-bit steps, then the codec drops it as inaudible. The full phone chain needs 20 dB where the others need 10. Without the harmonic picker it failed outright: at 20 dB the 50 Hz reading scored 9.4 dB of peak SNR (noise level) and the 100 Hz one 20.4 dB, which found the right second.
+- **Clip length matters below 5 minutes.** At 10 dB: 2-minute clips 40-90 % right, 5 minutes and up 100 %. 30 s clips were never right: a 16 s window leaves them 15 readings, and some stretch of a month fits 15 readings by luck.
+- **"Wrong" at 0 dB is mostly "a few seconds off".** 20-minute clips at 0 dB were exact only 50-60 % of the time, but found the right place (±30 s) 95 % of the time. The noisy score peak is broad, so ±1 s mixes "lost" with "imprecise".
+- **Confidence: the measure was chosen by data, and Fisher z won.** With each candidate's threshold set so 1 % of absent searches pass, it accepted 29 % of all clips, against 16.5 % for the raw margin and almost none for "best r" or "peak height". (34 % were right at all.) A single threshold over-trusted long clips, because overlapping windows make readings less independent than they look, so the threshold is a measured table by length. Held out: 0.6-2.1 % of absent searches pass, around the 1 % target.
+- **The 80 % rule (D10) can't be calibrated this way:** even in Dec 2020 only 0.2 % of 20-minute windows fall below 80 % valid. Kept.
+
+**Wins**
+- The suite found the realistic failure (high-pass + codec) and the fix (pick the harmonic) in the same afternoon, with a test that holds it.
+- Confidence is now a measured rule, not a guess: the step 3 log's own mistake (made-up margin thresholds) didn't repeat.
+- Every new guard test got a sabotage check (D24); see "Sabotage checks" below.
+- The held-out check turned "1.03 % by construction" into an honest 0.6-2.1 %.
+
+**Losses and mistakes**
+- **The CI push was refused:** the `gh` login here lacks the `workflow` permission. The commit is local; it needs your browser to fix (top of this file).
+- **ffmpeg's AAC encoder hung for 5+ minutes** on a 5 s test clip, then again on noise. I lost about 10 minutes before suspecting the encoder rather than my code. Stopping it, my first `pkill` left two processes running; I force-stopped them by process number. I deliberately didn't use a broader pattern, because another project's ffmpeg was running on the same machine. Fix: `-aac_coder fast` and a 120 s time limit on every call.
+- **I seeded clips with Python's `hash()`,** which Python randomises per process: results would have differed on every run. Caught on the 16-clip trial run, before the full sweep.
+- **I first measured the threshold's false-match rate on the same data that set it** (1.03 % is then true by definition). Added the held-out split.
+- **One sabotage check was hollow:** writing Opus to `.opus` instead of `.ogg` didn't break anything, because both are Ogg files that carry the padding note. So the codec timing test only proves the AAC case.
+- 10 clips per cell makes every number a multiple of 10 % and noisy (e.g. high-pass, 2 minutes: 90 % at 20 dB but 70 % at 30 dB). Fine for the shape, not for fine comparisons.
+- The first confidence chart overlapped two filled histograms into a muddy third colour, and the lengths' blues were too close. Redrawn as outlines with a wider ramp.
+
+**Sabotage checks (D24):** the harmonic picker forced to 50 Hz failed both picker tests. Dropping the `/2` from the noise level (a 3 dB error) failed the calibration test. Raw ADTS AAC (no padding note) failed the timing test. Flipping the clock-drift sign failed both drift tests. A zero confidence threshold failed the absent test, and removing the 2-minute minimum failed the 1-minute test.
+
+**Choices made:** D25 (damage model, provisional), D26 (harmonic picking), D27 (confidence, provisional), D29 (charts committed), D10's 80 % kept; D19 noted. **Open:** D28 (how strict).
 
 ### 2026-11-28: Our own extraction and matching (build step 3)
 **Goal:** build ENF extraction and matching in `src/enfmatch/`, with known-answer tests, fixing the six things step 2 said to do differently, and compare with Heaton on the same clips.
@@ -243,6 +284,32 @@ December 2020 frozen stretches ≥ 30 s (UTC): 8 Dec 13:16:10 (516 s), 14 Dec 10
 
 Measured lag of his extracted curve behind the truth: 5.30-5.65 s. Error inside the curve after removing lag and offset: 1.5-3.0 mHz RMS; the 8 readings at each end: 2-40 mHz. Run time 3-8 s per clip for a one-day search. Missing-values test: with the 38 s freeze as NaN, 639 positions scored NaN and his top pick was unchanged.
 
+### Step 4: accuracy under damage (2,520 synthetic clips, 2026-11-28)
+`uv run scripts/degradation_sweep.py --per-cell 10` then `uv run scripts/step4_report.py`. Clips from random starts in 16 NESO months, 10 per cell, searching the clip's whole month. Band SNR = hum vs noise in a 1 Hz band around 50 Hz. Chart: [step4-accuracy.png](figures/step4-accuracy.png).
+
+Right within ±1 s (% of clips), noise only / full phone chain:
+| Band SNR | 30 s | 1 min | 2 min | 5 min | 10 min | 20 min |
+|---|---|---|---|---|---|---|
+| +30 dB | 0 / 0 | 0 / 0 | 100 / 90 | 100 / 100 | 100 / 100 | 100 / 100 |
+| +20 dB | 0 / 0 | 10 / 0 | 90 / 70 | 100 / 100 | 100 / 100 | 100 / 100 |
+| +10 dB | 0 / 0 | 0 / 0 | 60 / 10 | 100 / 10 | 100 / 0 | 100 / 10 |
+| 0 dB | 0 / 0 | 0 / 0 | 0 / 0 | 40 / 0 | 20 / 0 | 50 / 0 |
+| -5, -10 dB | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+Single damage conditions (drift, distortion, high-pass, AAC, Opus) track "noise only": 100 % at +10 dB for 5 minutes and up, 0-80 % at 0 dB. Within ±30 s at 0 dB (all but the phone chain): 2 / 37 / 65 / 95 % for 2 / 5 / 10 / 20 minutes. Searching one day instead of a month: about the same from 2 minutes up; 1-minute clips 0-70 % instead of 0-20 %.
+Harmonic picked: phone chain 100 Hz 58 %, 150 Hz 40 %, 50 Hz 2 %; other conditions 50 Hz 72-77 %.
+
+### Step 4: confidence (D27)
+Absent = searching a month the clip isn't in (7,560 searches). Threshold set so 1 % of absent searches pass at each length. Chart: [step4-confidence.png](figures/step4-confidence.png).
+| Clip length | 30 s | 1 min | 2 min | 5 min | 10 min | 20 min |
+|---|---|---|---|---|---|---|
+| Fisher-z threshold | never | never | 0.246 | 0.193 | 0.196 | 0.189 |
+| Right and confident (% of all clips) | 0 | 0 | 31.2 | 49.0 | 50.5 | 51.7 |
+| Right, not confident | 0 | 1.9 | 9.0 | 2.6 | 4.5 | 4.3 |
+| Wrong but confident | 0 | 0 | 0 | 0.24 | 0.24 | 0.48 |
+
+Held out (thresholds from half the clips, tested on the other half): 0.6-2.1 % of absent searches pass. Of the 4 confident-but-wrong clips of 5 minutes or more, 2 were the right place 2 s off (0 dB, 20 min). Sweep run time: 801 s for 2,520 clips on 14 processes.
+
 ### Our pipeline vs Heaton's, same 15 clips (step 3, 2026-11-28)
 22 Dec 2020, seed 0, the same WAV files for both (`uv run scripts/heaton_gb_check.py`, output `out/heaton-gb/summary.csv`). "Day" = searching 22 Dec only, with D10/D13 masks; "month" = searching all of Dec 2020. Best wrong = best score more than 60 s from the true start.
 
@@ -303,6 +370,16 @@ _Concepts in my own words, added as they come up._
 - **NaN-aware statistics with masks:** set missing values to 0 and carry a separate 1/0 "valid" curve. Correlating with the mask counts how many seconds overlap at each offset, so every sum uses only the seconds valid in both.
 - **Smoothing is not error (but it looks like it):** a 16 s reading averages 16 s of change. Compared with the raw truth it looks 3 mHz wrong; compared with the truth as a 16 s window would see it, 0.4 mHz. Judge a measurement against what it can possibly see.
 - **Estimator bias:** a way of measuring can have its own bias. Shifting a curve by a fraction of a second also smooths it, which made a no-lag curve look ±0.45 s off. Check the ruler before trusting it.
+- **Band SNR:** signal-to-noise ratio measured only where you listen. Noise spread over 8,000 Hz puts very little of itself in the 1 Hz around 50 Hz, so a recording can sound noisy and still have a clear hum.
+- **Clock drift (ppm):** parts per million. A clock 50 ppm fast samples slightly too often, so on playback every frequency reads 50 ppm low (2.5 mHz at 50 Hz). Shape-matching barely notices.
+- **High-pass filter:** lets high frequencies through and cuts low ones. Phones use one to remove wind and handling rumble, which also removes most of 50 Hz.
+- **Lossy codec (AAC, Opus):** compresses audio by dropping what a listener wouldn't notice. A quiet steady tone under louder sound is exactly that, so a codec can erase hum.
+- **Harmonics:** a repeating wave that isn't a pure sine also contains 2x, 3x, ... its frequency. Mains hum at 50 Hz shows up at 100 and 150 Hz too, moving exactly 2x and 3x as much, so any of them carries the same curve.
+- **Codec priming (padding):** encoders add silence at the start. Containers like .m4a and .ogg record how much so the decoder can trim it; without that every clip comes back tens of milliseconds late.
+- **Null distribution (absent searches):** to know how good a false match can look, search where the answer certainly isn't, many times. The threshold is then a measured "how often does luck look this good", not a guess.
+- **Fisher z-transform:** `atanh(r)` stretches correlations near 1, so equal steps in z mean roughly equal evidence. A 0.99 vs 0.98 gap becomes bigger than 0.50 vs 0.49.
+- **Effective sample size:** overlapping 16 s windows make neighbouring readings nearly copies of each other, so 1,200 readings carry far less evidence than 1,200 independent ones.
+- **Held-out check:** set a threshold on one half of the data and measure it on the other. Measured on the data that set it, it always looks perfect.
 - **Sabotage (mutation) testing:** break the code on purpose in the way a test is meant to catch, and check the test fails. A test that still passes on broken code is decoration. Now a project rule (D24).
 - **CI vs CD:** CI (continuous integration) runs the checks automatically on every push, so a broken change is flagged in minutes. CD (continuous delivery or deployment) automatically packages or ships the software after the checks pass. We need only CI: there's nothing to deploy.
 - **Ornstein-Uhlenbeck process:** a random wander with a pull back to the middle: each step adds noise and moves slightly towards the mean. A simple stand-in for grid frequency in tests.

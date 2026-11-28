@@ -77,3 +77,34 @@ def test_best_wrong_is_more_than_60_s_away() -> None:
     assert m.offset == 4000 and abs(m.wrong_offset - 4000) > 60
     assert m.score == pytest.approx(1.0)
     assert m.wrong_score < m.score
+
+
+def test_confidence_threshold_follows_the_measured_table() -> None:
+    from enfmatch.match import (
+        CONF_N,
+        CONF_Z,
+        MIN_CONFIDENT_READINGS,
+        confidence_threshold,
+    )
+
+    for n, z in zip(CONF_N, CONF_Z, strict=True):
+        if n >= MIN_CONFIDENT_READINGS:
+            assert confidence_threshold(n) == pytest.approx(z)
+    assert confidence_threshold(MIN_CONFIDENT_READINGS - 1) == np.inf
+    assert confidence_threshold(10_000) == pytest.approx(CONF_Z[-1])
+
+
+def test_a_clean_five_minute_clip_is_confident_and_absent_is_not() -> None:
+    rng = np.random.default_rng(6)
+    ref = grid_like_curve(100_000, rng)
+    other = grid_like_curve(100_000, np.random.default_rng(7))
+    clip = ref[30_000:30_300] + rng.normal(0, 0.002, 300)
+    assert match(clip, ref).confident
+    assert not match(clip, other).confident
+
+
+def test_a_one_minute_clip_is_never_confident() -> None:
+    rng = np.random.default_rng(8)
+    ref = grid_like_curve(20_000, rng)
+    m = match(ref[5000:5060].copy(), ref)
+    assert m.offset == 5000 and not m.confident

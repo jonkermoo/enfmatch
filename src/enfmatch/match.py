@@ -25,6 +25,22 @@ MIN_VALID = 0.80  # D10, provisional; calibrated in step 4
 WRONG_GAP_S = 60  # a "wrong" answer is more than this far from the best
 MIN_STD_HZ = 1e-6  # below this a window is flat: r is undefined, score NaN
 
+# Confidence (D27, provisional). The measure is the Fisher-z margin between the
+# best score and the best one more than 60 s away. Fisher's z = atanh(r)
+# stretches the scale near 1, where our scores live, so a 0.99 vs 0.98 gap
+# counts for more than 0.50 vs 0.49. The threshold is the margin that only
+# CONFIDENCE_FP_TARGET of searches exceed when the clip is NOT in the searched
+# month, measured in step 4 (7,560 such searches, synthetic clips under every
+# damage condition). It depends on how many valid readings the clip has: few
+# readings fit some stretch of a month well by luck. Measured at these counts
+# and interpolated between them (on a log scale); valid for a one-month search.
+CONFIDENCE_FP_TARGET = 0.01
+CONF_N = (15, 45, 105, 285, 585, 1185)  # valid readings (30 s .. 20 min clips)
+CONF_Z = (0.546, 0.317, 0.246, 0.193, 0.196, 0.189)  # 99th percentile margin
+# Clips with fewer readings than this (about 2 minutes) are never confident:
+# at 30-60 s no right answer cleared the threshold, but 1-2 % of wrong ones did.
+MIN_CONFIDENT_READINGS = 105
+
 
 @dataclass(frozen=True)
 class Match:
@@ -33,11 +49,49 @@ class Match:
     wrong_offset: int  # best offset more than WRONG_GAP_S away
     wrong_score: float
     scores: np.ndarray  # r for every offset 0 .. len(ref) - len(clip), NaN = not scored
+    n_valid: int  # the clip's valid readings
 
     @property
     def margin(self) -> float:
-        """How far the best beats the best wrong answer: the confidence signal."""
+        """How far the best beats the best wrong answer, in r."""
         return self.score - self.wrong_score
+
+    @property
+    def confidence(self) -> float:
+        """Fisher-z margin over the threshold for this many readings (D27).
+
+        1.0 is the threshold: at or above it, the match is confident.
+        """
+        return float(confidence(self.score, self.wrong_score, self.n_valid))
+
+    @property
+    def confident(self) -> bool:
+        return self.confidence >= 1.0
+
+
+def fisher_margin(r_best, r_wrong):
+    """atanh(r_best) - atanh(r_wrong), with r kept off +-1 (atanh(1) is infinite)."""
+    lim = 1 - 1e-6
+    return np.arctanh(np.clip(r_best, -lim, lim)) - np.arctanh(
+        np.clip(r_wrong, -lim, lim)
+    )
+
+
+def confidence_threshold(n_valid):
+    """The Fisher-z margin a clip with n_valid readings must beat (D27).
+
+    Below MIN_CONFIDENT_READINGS (about a 2 minute clip) nothing is confident;
+    above the largest measured count the last value holds (it had levelled off).
+    """
+    n = np.asarray(n_valid, dtype=np.float64)
+    z = np.interp(np.log(np.maximum(n, 1)), np.log(CONF_N), CONF_Z)
+    return np.where(n < MIN_CONFIDENT_READINGS, np.inf, z)
+
+
+def confidence(r_best, r_wrong, n_valid):
+    """Fisher-z margin / threshold: >= 1 means confident (works on arrays)."""
+    m = fisher_margin(r_best, r_wrong)
+    return np.where(np.isnan(r_wrong), np.nan, m / confidence_threshold(n_valid))
 
 
 def _xcorr(ref: np.ndarray, clip: np.ndarray) -> np.ndarray:
@@ -95,4 +149,5 @@ def match(clip: np.ndarray, ref: np.ndarray, min_valid: float = MIN_VALID) -> Ma
     else:
         w = int(np.nanargmax(wrong))
         ws = float(wrong[w])
-    return Match(best, float(scores[best]), w, ws, scores)
+    n_valid = int((~np.isnan(np.asarray(clip, dtype=np.float64))).sum())
+    return Match(best, float(scores[best]), w, ws, scores, n_valid)

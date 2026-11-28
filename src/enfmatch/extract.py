@@ -28,6 +28,7 @@ HALF_BAND_HZ = 0.5  # keep nominal +- 0.5 Hz (x harmonic): GB's statutory limits
 FILTER_ORDER = 4  # Butterworth order; filtfilt doubles its effect to 8
 PAD_FACTOR = 4  # zero-pad each window to >= 4x its length: bins 4x closer
 CHUNK_FRAMES = 64  # frames per FFT batch, to bound memory
+HARMONICS = (1, 2, 3)  # 50, 100, 150 Hz: the ones phones and mains hum carry
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,7 @@ class Enf:
     freq: np.ndarray  # Hz at clip second k (NaN = no reading)
     harmonic: int
     window_s: int
+    snr_db: np.ndarray  # peak vs the band's median bin, per reading (NaN = none)
 
     @property
     def valid(self) -> np.ndarray:
@@ -107,6 +109,7 @@ def extract_enf(
 
     n_seconds = (len(y) - 1) // fs + 1  # seconds 0 .. last whole second
     freq = np.full(n_seconds, np.nan)
+    snr = np.full(n_seconds, np.nan)
     half = window_s // 2
     half_n = half * fs  # samples either side of the centre sample
     # The reading for second c uses samples (c - half)*fs .. (c + half)*fs, so
@@ -137,7 +140,45 @@ def extract_enf(
             lg = np.log(spec[r[:, None], kk[:, None] + np.array([-1, 0, 1])])
         p = quadratic_peak(lg[:, 0], lg[:, 1], lg[:, 2])
         f = (k_lo + kk + p) * bin_hz / harmonic
-        freq[centres[i : i + CHUNK_FRAMES]] = np.where(
-            inside & (spec.max(axis=1) > 0), f, np.nan
+        good = inside & (spec.max(axis=1) > 0)
+        freq[centres[i : i + CHUNK_FRAMES]] = np.where(good, f, np.nan)
+        # How far the peak stands above a typical bin of the band: a hum
+        # stands well clear, pure noise only a few dB.
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ratio = spec[r, k] / np.median(spec, axis=1)
+        snr[centres[i : i + CHUNK_FRAMES]] = np.where(
+            good, 20 * np.log10(ratio), np.nan
         )
-    return Enf(freq=freq, harmonic=harmonic, window_s=window_s)
+    return Enf(freq=freq, harmonic=harmonic, window_s=window_s, snr_db=snr)
+
+
+def extract_best_harmonic(
+    x: np.ndarray,
+    fs: int,
+    *,
+    nominal: float = 50.0,
+    harmonics: tuple[int, ...] = HARMONICS,
+    window_s: int = WINDOW_S,
+) -> Enf:
+    """Extract at each harmonic and keep the one whose hum stands out most.
+
+    Phones and some codecs filter out low frequencies, which can remove the
+    50 Hz hum while its 100 or 150 Hz multiples survive. Each harmonic moves
+    exactly h times as much as the fundamental, and every Enf reports the
+    fundamental, so any of them gives the same curve. The choice is the
+    highest median peak SNR over the readings (D26).
+    """
+    x = np.asarray(x, dtype=np.float64)
+    x, fs = to_work_rate(x, fs)  # once, not per harmonic
+    best: Enf | None = None
+    best_snr = -np.inf
+    for h in harmonics:
+        if nominal * h + HALF_BAND_HZ * h >= fs / 2:
+            continue
+        e = extract_enf(x, fs, nominal=nominal, harmonic=h, window_s=window_s)
+        s = float(np.nanmedian(e.snr_db)) if e.valid.any() else -np.inf
+        if s > best_snr:
+            best, best_snr = e, s
+    if best is None:
+        raise ValueError("no harmonic fits below the Nyquist limit")
+    return best
