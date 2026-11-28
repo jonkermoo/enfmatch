@@ -5,13 +5,11 @@ The project's running record: where things stand, what happened, what we found, 
 ## Where things stand
 _Rewritten each session. Last updated 2026-11-28 (end of step 4)._
 
-> **Needs your call:**
-> 1. **Let me push the CI file.** GitHub refused the push: this machine's `gh` login lacks the `workflow` permission, which is needed to add files under `.github/workflows/`. Run `gh auth refresh -h github.com -s workflow` (it opens your browser), then I push. Until then step 4 is committed locally only.
-> 2. **D28: how strict "confident" should be.** **Recommendation:** keep 1 % false matches per month searched for now, and settle 1 % vs 0.1 % with a bigger measurement before the README ([decisions.md](decisions.md#d28-how-strict-should-confident-be-open-recommendation-keep-1--for-now-decide-with-a-bigger-measurement-before-the-readme)).
+> **Needs your call: D28, how strict "confident" should be.** **Recommendation:** keep 1 % false matches per month searched for now, and settle 1 % vs 0.1 % with a bigger measurement before the README ([decisions.md](decisions.md#d28-how-strict-should-confident-be-open-recommendation-keep-1--for-now-decide-with-a-bigger-measurement-before-the-readme)).
 
 - **Phase:** Great Britain MVP, step 4 done; step 5 next.
 - **Done:**
-  - Brief, spec, public repo, MIT license. `uv` project (Python 3.12; numpy, pandas, matplotlib, scipy; dev: pytest, ruff). CI workflow written (D23), not yet pushed.
+  - Brief, spec, public repo, MIT license. `uv` project (Python 3.12; numpy, pandas, matplotlib, scipy; dev: pytest, ruff). CI runs the check command on every push (D23).
   - Step 1: NESO data, UTC (D7), frozen stretches (D10), tests and lint (D11), one `.npy` per month (D12).
   - Step 2: Heaton's enf-matching benchmarked; his causal filter makes GB answers 5-6 s early (D14-D16).
   - Step 3: our own pipeline in `src/enfmatch/` (`reference`, `extract`, `match`, `synth`): 0 s error on Heaton's 15 clips, his are -5 to -6 s (D18-D22).
@@ -19,7 +17,7 @@ _Rewritten each session. Last updated 2026-11-28 (end of step 4)._
     - With a hum at least 10 dB above the noise in its 1 Hz band, clips of 5 minutes or more are right to the second in every single-damage condition. The full phone chain needs 20 dB.
     - Under 2 minutes it doesn't work: 30 s clips are never right, 1 minute rarely.
     - "Confident" lets through about 1 % of searches in a month the clip isn't in, and 92-95 % of the 5-20 minute clips it gets right.
-- **Next:** step 5 in its own session: real UK clips with known times, graded. Before it: push CI (above). Step 5 will also need month-boundary searching (below) and is where D25's damage model meets reality.
+- **Next:** step 5 in its own session: real UK clips with known times, graded. Step 5 will also need month-boundary searching (below) and is where D25's damage model meets reality.
 - **Open questions:**
   - D28: 1 % or 0.1 % false matches for "confident"?
   - Real recordings: do their hum SNRs sit above or below the 10 dB this suite says is needed? Step 5 measures it (the extractor reports a peak SNR per reading).
@@ -67,7 +65,8 @@ Newest first. Each entry: goal, what happened, wins, losses and mistakes, and wh
 - The held-out check turned "1.03 % by construction" into an honest 0.6-2.1 %.
 
 **Losses and mistakes**
-- **The CI push was refused:** the `gh` login here lacks the `workflow` permission. The commit is local; it needs your browser to fix (top of this file).
+- **The CI push was refused:** the `gh` login lacked the `workflow` permission. You granted it (the 2FA code had to be found in the GitHub Mobile app, not a notification).
+- **Then the first CI run failed in 0 s: my YAML was invalid.** A step name contained `here: reference`, and in YAML a colon plus space in an unquoted value starts a new key. I never parsed the file before pushing. Fixed by quoting the name; checked with a YAML parser this time.
 - **ffmpeg's AAC encoder hung for 5+ minutes** on a 5 s test clip, then again on noise. I lost about 10 minutes before suspecting the encoder rather than my code. Stopping it, my first `pkill` left two processes running; I force-stopped them by process number. I deliberately didn't use a broader pattern, because another project's ffmpeg was running on the same machine. Fix: `-aac_coder fast` and a 120 s time limit on every call.
 - **I seeded clips with Python's `hash()`,** which Python randomises per process: results would have differed on every run. Caught on the 16-clip trial run, before the full sweep.
 - **I first measured the threshold's false-match rate on the same data that set it** (1.03 % is then true by definition). Added the held-out split.
