@@ -5,8 +5,7 @@ The project's running record: where things stand, what happened, what we found, 
 ## Where things stand
 _Rewritten each session. Last updated 2026-11-28._
 
-> **Needs your call before step 3** (details in [decisions.md](decisions.md)):
-> - **D13. One-second spikes:** lone readings 20-60 mHz off that snap back (528 in Dec 2020). Mask, median-filter, or leave? To decide with numbers at the start of step 3.
+> **Nothing needs your call right now.** D13 (mask one-second spikes) and D16 (zero-phase filtering) were decided on 2026-11-28; step 3 builds both.
 
 - **Phase:** Great Britain MVP, step 2 done; step 3 next.
 - **Done:**
@@ -15,7 +14,7 @@ _Rewritten each session. Last updated 2026-11-28._
   - Step 1: NESO data, time zone is UTC (D7), frozen stretches masked (D10), tests and lint (D11), one `.npy` per month (D12).
   - Step 2: Heaton's enf-matching runs end to end in its own Python 3.10 environment (D14, D15). His example reproduces exactly (71460 vs true 71458). On 15 synthetic GB clips it always found the right place, but 5-6 s early, because of his filter's delay (D16).
   - Scripts: `download_neso.py`, `inspect_neso.py`, `plot_day.py`, `heaton_driver.py`, `heaton_gb_check.py`.
-- **Next:** step 3 in its own session: our own extraction and matching. Start from the "What step 3 should do differently" list in the step 2 log entry, settle D13 first, build D16 (zero-phase filtering, decided), and move NESO parsing and the D10 mask into `src/enfmatch/` with tests (D8's trigger).
+- **Next:** step 3 in its own session: our own extraction and matching. Start from the "What step 3 should do differently" list in the step 2 log entry, build D13 (mask spikes) and D16 (zero-phase filtering), both decided, and move NESO parsing and the D10 mask into `src/enfmatch/` with tests (D8's trigger).
 - **Open questions:**
   - Is a NESO value the frequency at that instant or an average over the second (D17)? Worth up to 0.5 s; matters only for sub-second claims.
   - Does the Downing Street clip still have hum after studio processing and YouTube re-encoding, and at what UTC time was it recorded? (22 Dec has a 38 s freeze at 14:30:05.)
@@ -76,7 +75,7 @@ Smaller things noticed in his code: his search skips the last possible position 
 - `heaton_gb_check.py` holds the third copy of the NESO timestamp parsing and a second copy of the D10 mask. That's D8's own trigger: they move into the package in step 3.
 - The synthetic clips are a best case: one noise level, no clock drift, no compression, one day searched. They show his biases, not real-world accuracy.
 
-**Choices made:** D14 (run and read only, outside the repo), D15 (Python 3.10 with exact pins), D17 (a NESO value is an instant, provisional). **Waiting on you:** D13 (spikes). D16 decided later the same day: zero-phase filtering.
+**Choices made:** D14 (run and read only, outside the repo), D15 (Python 3.10 with exact pins), D17 (a NESO value is an instant, provisional). **Decided later the same day:** D16 (zero-phase filtering) and D13 (mask spikes as NaN).
 
 ### 2026-11-27: Step 2 scouting (paused, continues in its own session)
 Started step 2, then stopped: from now on each build step gets its own session. What was found, so the next session doesn't redo it:

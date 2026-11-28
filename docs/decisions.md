@@ -10,14 +10,19 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-### D13. One-second spikes in the reference (open, before step 3)
-Found while investigating D10: single readings 20-60 mHz away from both neighbours that snap straight back. The whole grid can't jump and return in one second (it's tied to the spinning mass of every generator), so these are probably measurement glitches. Usually 5-30 a month, but Dec 2020 has 528 and Jun 2024 has 98, in bursts (e.g. 15 Dec 2020 18:05). Related: two short holds in Mar 2020 end in a single reading of exactly 50.000 Hz, which looks like a logger default value.
-**Options:** mask them as NaN like frozen stretches (consistent with D10); smooth them with a median filter (replaces each value with the middle of its neighbours, which removes lone spikes but also blunts real fast changes); leave them, since one bad second in a 10-minute window barely moves a correlation score.
-**Not yet investigated:** how often they'd change a match. To decide with numbers at the start of step 3.
+_Nothing open right now._
 
 ---
 
 ## Decided in step 2 (2026-11-28)
+
+### D13. One-second spikes: mask them as NaN (decided 2026-11-28)
+Found while investigating D10: single readings 20-60 mHz away from both neighbours that snap straight back. The whole grid can't jump and return in one second (it's tied to the spinning mass of every generator), so these are probably measurement glitches. Usually 5-30 a month, but Dec 2020 has 528 and Jun 2024 has 98, in bursts (e.g. 15 Dec 2020 18:05). Related: two short holds in Mar 2020 end in a single reading of exactly 50.000 Hz, which looks like a logger default value.
+**Options:** mask them as NaN like frozen stretches (consistent with D10); smooth them with a median filter (replaces each value with the middle of its neighbours, which removes lone spikes but also blunts real fast changes); leave them, since one bad second in a 10-minute window barely moves a correlation score.
+**Decision (owner, 2026-11-28):** mask them as NaN, the same way as frozen stretches, so scoring skips them (D10). It reuses the D10 handling and leaves good data untouched, unlike a median filter.
+**Detection rule (to settle in step 3, with a test):** a reading far from both neighbours (provisionally 20 mHz or more), in the same direction, while those two neighbours agree with each other. The 50.000 Hz reading that ends a short hold gets masked along with the hold.
+**Cost:** the rule could occasionally mask a real sharp move; real fast events fall over 4-5 seconds, so a one-second rule should rarely hit them. Step 3 reports how many seconds a month it masks.
+**Would change if:** the rule masks far more than the ~5-30 a month seen so far (outside Dec 2020), which would mean it's catching real movement.
 
 ### D16. How our extraction avoids the filter delay (decided 2026-11-28: zero-phase filtering)
 **The problem (measured in step 2):** Heaton's bandpass filter is *causal*: it only looks at the past. A causal filter delays what passes through it, and a very narrow one (his is 0.4 Hz wide) delays it a lot: 5.1 s at 50 Hz, rising to 6.8 s near the band edges. Matching against NESO, his answers were 5-6 s early on all 15 synthetic GB clips (3 s early through the wider 100 Hz filter). The delay changes with frequency, so it bends the curve as well as shifting it.
