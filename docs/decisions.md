@@ -15,6 +15,41 @@ Found while investigating D10: single readings 20-60 mHz away from both neighbou
 **Options:** mask them as NaN like frozen stretches (consistent with D10); smooth them with a median filter (replaces each value with the middle of its neighbours, which removes lone spikes but also blunts real fast changes); leave them, since one bad second in a 10-minute window barely moves a correlation score.
 **Not yet investigated:** how often they'd change a match. To decide with numbers at the start of step 3.
 
+### D16. How our extraction avoids the filter delay (open, before step 3; recommendation below)
+**The problem (measured in step 2):** Heaton's bandpass filter is *causal*: it only looks at the past. A causal filter delays what passes through it, and a very narrow one (his is 0.4 Hz wide) delays it a lot: 5.1 s at 50 Hz, rising to 6.8 s near the band edges. Matching against NESO, his answers were 5-6 s early on all 15 synthetic GB clips (3 s early through the wider 100 Hz filter). The delay changes with frequency, so it bends the curve as well as shifting it.
+**Options:**
+- **Zero-phase filtering** (scipy `sosfiltfilt`): run the filter forwards, then backwards over the result. The two delays cancel exactly, at every frequency. Cost: needs the whole clip in memory (fine for files), twice the filtering time, and the edges need care.
+- **No time-domain bandpass at all:** the STFT already separates frequencies, so just read the bins near 50 Hz. Cost: strong low-frequency noise (rumble, speech) can leak into neighbouring bins; the filter's job was to remove it first.
+- **Subtract a known delay:** compute the filter's group delay and shift the answer back. Cost: the delay depends on frequency, so a single correction is only right near 50.000 Hz; it's a patch on a bent curve.
+
+**Recommendation:** zero-phase filtering, with a known-answer test asserting a synthetic clip lands within ±1 s. That test would have caught Heaton's 5 s bias on its first run.
+**Would change if:** step 4's degraded clips show the filter isn't needed (then drop it, which is simpler).
+
+---
+
+## Decided in step 2 (2026-11-28)
+
+### D14. Heaton's enf-matching: run and read only, outside the repo (decided)
+[robert/enf-matching](https://github.com/robert/enf-matching) has no license. Without one, copyright law gives us no right to copy or adapt it, only to read it and run our own copy. So it's cloned at `../third_party/enf-matching` (outside this repo, never committed), and our code touches it only by running it: `scripts/heaton_driver.py` (ours, MIT) imports his `main.py` from his folder, in his own environment, and calls its functions. Nothing of his is pasted, translated or paraphrased into `src/`.
+**Options rejected:** vendoring his file (not allowed without a license); asking him to add one (worth doing if we ever needed his code, but we only need his answers); skipping the benchmark (we'd lose an independent second opinion, which is how the delay problem in D16 was found).
+**Cost:** two-environment plumbing (a subprocess call between Python 3.12 and 3.10). His example data (ENF-WHU) is MIT-licensed, but it's downloaded into his folder, not ours.
+**Would change if:** he adds a permissive license (then we could cite or adapt specific functions with attribution).
+
+### D15. Heaton's environment: Python 3.10 with his exact 2022 pins (decided)
+**Options:**
+- **Older Python + exact pins:** reproduce his setup as it was. Picked.
+- **Python 3.12 + newer versions:** his pins (numpy 1.23, scipy 1.9, matplotlib 3.5) have no 3.12 builds, so we'd have to change versions. numpy 2 changed some behaviour, and then a difference in results could be the library's fault, not his method's.
+
+**Why:** a benchmark should measure his method as published. Python 3.10 is the newest version his pins have prebuilt wheels for on this Mac (arm64). All 16 packages installed as wheels, with `--only-binary :all:`, so no package ran install-time code.
+**Where:** `../third_party/venvs/enf-matching-py310` (a `uv venv`), separate from ours and from his clone.
+**Vetting:** the names are exactly those in his `requirements.txt`, all long-established PyPI projects (numpy, scipy, matplotlib, requests and their usual dependencies), at exact versions.
+**Cost:** these 2022 versions have known security fixes missing (requests 2.28.1, urllib3 1.26.12, Pillow 9.2.0, certifi 2022.9.14). Acceptable here because the environment is isolated and only runs his maths on files we made or checked. We never call his `gb_reference_data`, the only code that uses the network, and Pillow is only used to draw plots, not to open images. Don't reuse this environment for anything else.
+**Would change if:** the 3.10 wheels disappear, or we need his code alongside ours in one process.
+
+### D17. Synthetic clips: a NESO value is the frequency at that instant (provisional)
+To build a hum that "follows NESO", each second's value is treated as the frequency at exactly that second, joined by straight lines in between (linear interpolation). NESO doesn't say whether a value is an instant reading or an average over the second (or the second before). If it's an average, the truth sits up to 0.5 s from where we put it. That's below NESO's 1 s step and can't explain the 5 s bias, but it limits any sub-second accuracy claim.
+**Would change if:** NESO documents it, or step 5's real clips show a consistent half-second offset.
+
 ---
 
 ## Decided 2026-11-27 (side sessions)
@@ -109,6 +144,7 @@ Evidence and limits are in the journal's step 1 log entry. In code: files with a
 ### D8. Scripts in `scripts/`, not in the package yet (provisional, revisit at step 3)
 The download, inspection and plot code lives in `scripts/` as standalone files, not inside `src/enfmatch/`. They're one-off exploration tools, and putting them in the package now would mean designing an API before knowing what the matcher needs. When the CLI needs to fetch data itself (`enfmatch fetch 2020-12`), the downloader moves into the package.
 **Cost:** a little duplication: `inspect_neso.py` and `plot_day.py` both parse timestamps the same way. Acceptable for two scripts; a third copy would be the signal to move it into the package.
+**Update (step 2):** `heaton_gb_check.py` made the third copy (and a second copy of the D10 frozen-run detector). By this decision's own trigger, NESO parsing and the D10 mask move into `src/enfmatch/` in step 3, with tests.
 
 ### D9. Plots as static PNGs with matplotlib (decided)
 Options: matplotlib (static images), plotly (interactive HTML in the browser). Picked **matplotlib**: PNGs drop straight into the README and journal, and it's the library every DSP tutorial uses, so its spectrogram and FFT plots will be familiar later. Plotly is nicer for zooming around a month of data; worth adding only if exploring by eye becomes a real task.

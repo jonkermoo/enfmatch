@@ -3,28 +3,28 @@
 The project's running record: where things stand, what happened, what we found, and what I learned. Updated at the end of every working session. Every choice and its reasoning is in [decisions.md](decisions.md).
 
 ## Where things stand
-_Rewritten each session. Last updated 2026-11-27._
+_Rewritten each session. Last updated 2026-11-28._
 
 > **Needs your call before step 3** (details in [decisions.md](decisions.md)):
+> - **D16. Filter delay:** Heaton's causal bandpass delays the hum track by about 5 s, so his GB answers were 5-6 s early. **Recommendation: zero-phase filtering** (filter forwards then backwards, so the delays cancel), plus a known-answer test that fails if a synthetic clip lands more than 1 s off.
 > - **D13. One-second spikes:** lone readings 20-60 mHz off that snap back (528 in Dec 2020). Mask, median-filter, or leave? To decide with numbers at the start of step 3.
 
-- **Phase:** Great Britain MVP, step 1 done; D10-D12 decided; step 2 next.
+- **Phase:** Great Britain MVP, step 2 done; step 3 next.
 - **Done:**
   - Brief, spec, public repo, MIT license.
   - `uv` project (Python 3.12; numpy, pandas, matplotlib; dev: pytest, ruff).
-  - Scripts: `download_neso.py`, `inspect_neso.py`, `plot_day.py`.
-  - NESO time zone: **UTC** (D7).
-  - Frozen stretches proven to be recording faults; they'll be masked (D10).
-  - Tests and lint set up with one check command (D11).
-  - Storage: one `.npy` per month, which replaces SQLite in the spec (D12).
-- **Next:** step 2 in its own session: run Heaton's enf-matching end to end as a benchmark. Start from the "Step 2 scouting" log entry below.
+  - Step 1: NESO data, time zone is UTC (D7), frozen stretches masked (D10), tests and lint (D11), one `.npy` per month (D12).
+  - Step 2: Heaton's enf-matching runs end to end in its own Python 3.10 environment (D14, D15). His example reproduces exactly (71460 vs true 71458). On 15 synthetic GB clips it always found the right place, but 5-6 s early, because of his filter's delay (D16).
+  - Scripts: `download_neso.py`, `inspect_neso.py`, `plot_day.py`, `heaton_driver.py`, `heaton_gb_check.py`.
+- **Next:** step 3 in its own session: our own extraction and matching. Start from the "What step 3 should do differently" list in the step 2 log entry, settle D13 and D16 first, and move NESO parsing and the D10 mask into `src/enfmatch/` with tests (D8's trigger).
 - **Open questions:**
+  - Is a NESO value the frequency at that instant or an average over the second (D17)? Worth up to 0.5 s; matters only for sub-second claims.
   - Does the Downing Street clip still have hum after studio processing and YouTube re-encoding, and at what UTC time was it recorded? (22 Dec has a 38 s freeze at 14:30:05.)
   - 2014 files use day-first dates with no offset, probably UK local time; unverified.
 
 ## Build order (from the spec)
 1. [x] Reference data: download, check time zone, plot a day
-2. [ ] Run an existing tool (Heaton's enf-matching) end to end as a benchmark
+2. [x] Run an existing tool (Heaton's enf-matching) end to end as a benchmark
 3. [ ] Our own extraction + matching
 4. [ ] Synthetic tests with realistic degradation; accuracy charts
 5. [ ] Real UK clips with known times, graded
@@ -33,6 +33,51 @@ _Rewritten each session. Last updated 2026-11-27._
 
 ## Log
 Newest first. Each entry: goal, what happened, wins, losses and mistakes, and which decisions were made (full reasoning in [decisions.md](decisions.md)).
+
+### 2026-11-28: Heaton's enf-matching as a benchmark (build step 2)
+**Goal:** run an existing tool end to end, so step 3 has a second opinion to compare against and a list of pitfalls to avoid.
+
+**How his method works** (the concepts are in "What I've learned"):
+1. A **bandpass filter** keeps only 49.8-50.2 Hz (or twice that for the 100 Hz harmonic) and throws away everything else in the audio.
+2. An **STFT** cuts the audio into 16 s windows, stepping 1 s at a time, and measures the frequency content of each. That gives one reading per second.
+3. In each window it takes the strongest frequency bin and refines it with **quadratic interpolation**, because the bins are 0.0625 Hz apart and the grid moves by thousandths of a hertz.
+4. It slides that curve along the reference one second at a time and scores each position with **Pearson correlation**. The highest score wins.
+
+**What happened**
+- **Environment (D15):** Python 3.10 via `uv` with his exact 2022 pins, in `../third_party/venvs/enf-matching-py310`. All 16 packages had prebuilt wheels; installed with `--only-binary :all:` so nothing ran install scripts.
+- **His example:** read `bin/download-example-files` first (two plain `curl -o` downloads from the ENF-WHU dataset, which is MIT-licensed). Both files matched GitHub's hashes. Ran `main.py` with a headless plotting backend. Output: **best prediction 71460, true 71458 (+2 s)**, peak correlation 0.589. It took 18 s and 9.9 GB of memory.
+- **Why +2 s:** a causal filter delays its output, and a narrower one delays it more. His reference goes through the 0.4 Hz-wide 50 Hz filter (5.09 s delay). His target goes through the 0.8 Hz-wide 100 Hz filter (2.54 s). The difference, +2.5 s, predicts the +2 s error. I predicted this from the filter design before measuring, so it's a tested explanation, not a fitted one.
+- **GB known-answer check** (`scripts/heaton_gb_check.py`): built 15 synthetic clips (5 each of 5, 10 and 20 minutes) from 22 Dec 2020. Each clip is a 50 Hz hum whose frequency follows NESO second by second, plus a 100 Hz harmonic and noise, from stretches with no frozen seconds. Ran his extraction and search against that day's NESO data, from his folder and environment via `scripts/heaton_driver.py`. Numbers in Results.
+  - Every clip found the right place, but **5-6 s early** (-5.2 s average). Through his 100 Hz path, **3 s early** on all five 10-minute clips. Against NESO there's no second filtered curve to cancel the delay, so all of it shows.
+  - Measured directly, his extracted curve lags the truth by 5.30-5.65 s. That's more than the 5.09 s at exactly 50 Hz because the delay grows away from the band centre, and 22 Dec ran from 49.81 to 50.17 Hz.
+- **Time-stamping convention:** scipy's STFT pads the audio with 8 s of zeros at each end and labels each window by its **centre** (frames at 0, 1, 2 ... s). So his labels don't have the half-window offset D11 warned about; the scouting note's guess ("window-start positions") was wrong. The cost of the padding: the first and last 8 readings come from part-empty windows and are 2-15x noisier (edge RMS error 2-40 mHz vs 1.5-3 mHz inside).
+- **Missing values:** with the D10 freeze set to NaN, every position whose window touches it scores NaN (639 positions for a 10-minute clip). His ranking still put the right answer first, in the one test where the true position sat right next to the freeze. He doesn't skip NaN on purpose, though: Python's sort makes no promise when NaN is in the list, so this working is luck.
+- **How close a wrong answer came:** with 5-minute clips, a wrong time elsewhere in the day scored within 0.03 of the right one (0.943 vs 0.976). That's on a clean synthetic clip searching one day. A month has 31 times as many chances for a lucky wrong match.
+
+**What step 3 should do differently**
+1. No delay: zero-phase filtering or no time-domain filter (D16, your call). A known-answer test within ±1 s guards it.
+2. Label each reading by its window's centre, explicitly. Drop or mask (NaN) the half-window of padded readings at each end instead of trusting them.
+3. Don't run an STFT on the reference. NESO is already a frequency curve, and STFT-ing a whole day is what cost his example 9.9 GB.
+4. Score on the seconds valid in both curves (D10), deliberately, and vectorise it. His Python loop takes 3-8 s per day, which would be minutes per month.
+5. Report the gap between the best score and the best wrong one (more than 60 s away). That gap, not the top score alone, is what a "no confident match" threshold should be built on.
+6. Optional, for later: interpolate the correlation peak for sub-second answers, once D17 (what a NESO second means) is settled.
+
+Smaller things noticed in his code: his search skips the last possible position (an off-by-one in the loop range). Quadratic interpolation runs on raw magnitudes rather than their logarithm, which is slightly less accurate for the usual window shapes.
+
+**Wins**
+- His example reproduced exactly (71460), so the environment is faithful.
+- The +2 s in his own example and the -5 s on GB have one cause, and three independent numbers agree with it: example +2 s (5.09 - 2.54 = 2.5 s predicted), GB 50 Hz -5 to -6 s, GB 100 Hz -3 s. This is the kind of bug D11 predicted: no crash, just a confidently wrong time.
+- The convention check settled a worry from scouting with evidence: labels are centred; the edges are the real problem.
+- Measured how thin the margin is on short clips, which gives step 4's confidence threshold a starting point.
+
+**Losses and mistakes**
+- My first version of the check reported the "best wrong position" from his top-20 list. All 20 were neighbours of the peak, so the column came out empty. The first missing-values test also used a clip far from the freeze, so it tested nothing. Both caught by reading the output before writing it up; the driver now saves every position's score.
+- Two scouting predictions were wrong: the time stamps aren't window starts, and NaN didn't break his ranking, it only blanked the windows that touch it. Nobody predicted the filter delay, which was the real problem.
+- I wrote two `noqa` comments (lint-silencing markers) for rules ruff doesn't enable, and ruff flagged them as unused. Same kind of slip as D11's config comment: assuming ruff's rule set instead of checking.
+- `heaton_gb_check.py` holds the third copy of the NESO timestamp parsing and a second copy of the D10 mask. That's D8's own trigger: they move into the package in step 3.
+- The synthetic clips are a best case: one noise level, no clock drift, no compression, one day searched. They show his biases, not real-world accuracy.
+
+**Choices made:** D14 (run and read only, outside the repo), D15 (Python 3.10 with exact pins), D17 (a NESO value is an instant, provisional). **Waiting on you:** D16 (filter delay), D13 (spikes).
 
 ### 2026-11-27: Step 2 scouting (paused, continues in its own session)
 Started step 2, then stopped: from now on each build step gets its own session. What was found, so the next session doesn't redo it:
@@ -130,8 +175,38 @@ December 2020 frozen stretches ≥ 30 s (UTC): 8 Dec 13:16:10 (516 s), 14 Dec 10
 ### Storage benchmark (D12, Dec 2020, warm cache)
 `.npy` float32: 10.7 MB, 0.5 ms to load a month. CSV: 74.7 MB, 509 ms. SQLite with one row per second: 51.2 MB, 548 ms.
 
+### Heaton's enf-matching benchmark (step 2, 2026-11-28)
+**His own example** (ENF-WHU, 8 min target, one-day reference): predicted 71460, true 71458 (**+2 s**); peak correlation 0.589, the top 10 positions all 0.576-0.589; 18 s; 9.9 GB peak memory.
+
+**Filter delay** (group delay of his order-10 Butterworth bandpass, computed from its design):
+
+| Path | Band | Delay at centre | Delay 0.15 Hz (x harmonic) off centre |
+|---|---|---|---|
+| 50 Hz (harmonic 1) | 49.8-50.2 Hz | 5.09 s | 6.8 s |
+| 100 Hz (harmonic 2) | 99.6-100.4 Hz | 2.54 s | 3.4 s |
+
+**GB synthetic clips**, 22 Dec 2020, one-day search, seed 0 (`uv run scripts/heaton_gb_check.py`):
+
+| Clip length | Clips | Error (s), 50 Hz path | Error (s), 100 Hz path | Best score | Best wrong score (>60 s away) | Smallest gap |
+|---|---|---|---|---|---|---|
+| 5 min | 5 | -5, -5, -5, -5, -6 | - | 0.887-0.979 | 0.646-0.943 | 0.032 |
+| 10 min | 5 | -5, -6, -5, -5, -6 | -3 on all 5 | 0.966-0.998 | 0.651-0.963 | 0.030 |
+| 20 min | 5 | -5 on all 5 | - | 0.982-0.999 | 0.589-0.933 | 0.091 |
+
+Measured lag of his extracted curve behind the truth: 5.30-5.65 s. Error inside the curve after removing lag and offset: 1.5-3.0 mHz RMS; the 8 readings at each end: 2-40 mHz. Run time 3-8 s per clip for a one-day search. Missing-values test: with the 38 s freeze as NaN, 639 positions scored NaN and his top pick was unchanged.
+
 ## What I've learned
 _Concepts in my own words, added as they come up._
+
+- **Bandpass filter:** lets through only a band of frequencies (here 49.8-50.2 Hz) and weakens everything else, so speech and rumble don't drown out the hum.
+- **Causal filter and group delay:** a filter that only sees the past (works live, sample by sample) holds back slow changes by a fixed-ish time, its group delay. The narrower the band, the longer the delay: 5 s for a 0.4 Hz band. Filtering forwards and then backwards ("zero-phase") cancels it.
+- **STFT (short-time Fourier transform):** cut the audio into short overlapping windows and find which frequencies are in each one. You get frequency content over time; picking the loudest bin near 50 Hz in each window gives the ENF curve.
+- **Window length vs precision:** a window of T seconds has frequency bins 1/T Hz apart (16 s gives 0.0625 Hz), so longer windows separate frequencies better. But each reading then averages T seconds of change, so the curve gets smoother and blurrier in time. You can't have both; ENF tools pick 8-20 s.
+- **Zero padding at the edges:** to give the first and last windows something to stand on, the STFT fills in silence. Readings from half-empty windows are unreliable, so drop or mask the first and last half-window.
+- **Quadratic (parabolic) interpolation:** fit a parabola through the peak bin and its two neighbours and take the parabola's top. That estimates the true peak between bins, getting thousandths of a hertz out of 0.0625 Hz bins.
+- **Pearson correlation (r):** how well two curves rise and fall together, from -1 to 1, ignoring their average level and scale. That's why a clock offset in the recorder doesn't matter. It's the same as z-scoring both curves and averaging their products.
+- **Score margin:** the top score alone says little. What matters is how far it beats the best wrong answer. With 5-minute clips a wrong time scored within 0.03 of the right one.
+- **Benchmark bias vs benchmark noise:** a constant error on every test (always 5 s early) is a bias with a cause to find. Scattered errors are noise. Finding a bias is cheap if the tests know the true answer.
 
 - **ENF (Electric Network Frequency):** the grid's real frequency wanders around 50/60 Hz as supply and demand shift. It's the same everywhere on one grid, so it works as a time fingerprint that recordings pick up as hum.
 - **Search window vs accuracy:** a longer clip gives more readings to match, and a bigger search window gives more chances for a wrong position to score well by luck. Accuracy depends on both.

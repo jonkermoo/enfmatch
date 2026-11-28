@@ -30,6 +30,7 @@ Teach through the decisions, not through exercises: don't hand the owner code to
 - Check everything: `uv run ruff check && uv run ruff format --check && uv run pytest` (fix layout with `uv run ruff format`).
 - Reference data: `uv run scripts/download_neso.py 2020-12` (or `--list`), then `uv run scripts/inspect_neso.py data/reference/uk/f-2020-12.csv` and `uv run scripts/plot_day.py 2020-12-22`.
 - NESO timestamps: 2015-2019 files carry a `+0100`/`+0000` offset; 2020 onward have none and are UTC; 2014 is day-first with no offset (probably UK local, unverified). Frozen stretches (same value for 15 s or more, 20 s in 2018) are recording faults: mask as NaN (D10).
+- Heaton benchmark (D14, D15): his clone is `../third_party/enf-matching`, his Python 3.10 env `../third_party/venvs/enf-matching-py310`. `uv run scripts/heaton_gb_check.py` builds synthetic GB clips and runs his code via `scripts/heaton_driver.py`; output in `out/heaton-gb/`. His filter delays results ~5 s (D16).
 - Decisions live in `docs/decisions.md` (D1, D2, ...). Reference storage target: `data/reference/<grid>/YYYY-MM.npy`, float32, NaN = missing (D12).
 
 ## Conventions
