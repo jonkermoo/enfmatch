@@ -279,6 +279,19 @@ def load_span(
     return start, joined[a:b].astype(np.float64)
 
 
+def pad_end(ref_dir: Path, end: pd.Timestamp, pad: pd.Timedelta) -> pd.Timestamp:
+    """Extend a search's end by `pad` (a clip's length), so a clip that starts
+    just before `end` still fits; but not into a month that isn't ingested
+    (then such a clip can't be found, and load_span would refuse the span)."""
+    last = end + pad - pd.Timedelta(seconds=1)
+    crosses = months_between(
+        end - pd.Timedelta(seconds=1), last + pd.Timedelta(seconds=1)
+    )
+    if any(not (ref_dir / f"{m}.npy").exists() for m in crosses[1:]):
+        return end
+    return end + pad
+
+
 def uk_to_utc(s: str) -> pd.Timestamp:
     """A UK wall-clock time 'YYYY-MM-DD HH:MM:SS' -> UTC.
 

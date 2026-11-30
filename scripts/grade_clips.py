@@ -38,7 +38,7 @@ import pandas as pd
 from enfmatch.audio import DECODE_FS, load_audio, probe
 from enfmatch.extract import HARMONICS, extract_enf, to_work_rate
 from enfmatch.match import search
-from enfmatch.reference import load_span, uk_to_utc
+from enfmatch.reference import load_span, pad_end, uk_to_utc
 
 ROOT = Path(__file__).resolve().parent.parent
 CLIPS = ROOT / "docs" / "step5-clips.csv"
@@ -56,18 +56,6 @@ STEP4_BY_PEAK = (
 def find_file(name: str) -> Path | None:
     hits = sorted(p for p in SAMPLES.glob(f"{name}.*") if p.is_file())
     return hits[0] if hits else None
-
-
-def padded(end: pd.Timestamp, pad: pd.Timedelta) -> pd.Timestamp:
-    """end + pad, so a clip starting just before `end` still fits; but not
-    into a month that isn't ingested (then such a clip can't be found)."""
-    nxt = end + pad - pd.Timedelta(seconds=1)
-    if (
-        nxt.month != (end - pd.Timedelta(seconds=1)).month
-        and not (REF / f"{nxt:%Y-%m}.npy").exists()
-    ):
-        return end
-    return end + pad
 
 
 def grade(name: str, path: Path, claimed: pd.Timestamp, asked_s: float | None) -> dict:
@@ -104,7 +92,7 @@ def grade(name: str, path: Path, claimed: pd.Timestamp, asked_s: float | None) -
         ("day", day, day + pd.Timedelta(days=1)),
         ("month", month, month + pd.DateOffset(months=1)),
     ):
-        loc = search(e.freq, REF, start, padded(end, pad))
+        loc = search(e.freq, REF, start, pad_end(REF, end, pad))
         m = loc.match
         row |= {
             f"{label}_found_utc": loc.time.isoformat(),

@@ -31,7 +31,7 @@ import pandas as pd
 
 from enfmatch import degrade as dg
 from enfmatch.extract import extract_best_harmonic
-from enfmatch.match import match
+from enfmatch.match import best_of, gate, score_and_level
 from enfmatch.reference import SECONDS_PER_DAY, load_month
 from enfmatch.synth import synth_hum
 
@@ -41,6 +41,10 @@ OUT = ROOT / "out" / "step4"
 FS = 16_000  # phone-call rate; both codecs accept it
 AMP, AMP2, AMP3 = 0.5, 0.15, 0.05  # hum at 50, 100, 150 Hz
 N_ABSENT = 3
+# Level gates tried (D38), Hz: the clip's average frequency must be within this
+# of the grid's over the same seconds. 0.0025 Hz is what a 50 ppm clock error
+# alone shifts it by.
+LEVEL_TOLS = {"L2": 0.002, "L5": 0.005, "L10": 0.010, "L20": 0.020}
 
 CONDITIONS = {
     "noise only": {},
@@ -119,22 +123,34 @@ def one_clip(task: tuple[str, int, int, int]) -> list[dict]:
     for kind, m_name, off0, r in searches:
         t1 = time.perf_counter()
         try:
-            mt = match(enf.freq, r)
+            r_all, gap = score_and_level(enf.freq, r)
+            mt = best_of(r_all, base["n_valid"])
         except ValueError as e:  # e.g. nothing scorable
             rows.append({**base, "search": kind, "searched": m_name, "failed": str(e)})
             continue
         s = mt.scores[~np.isnan(mt.scores)]
         found = mt.offset + off0
-        rows.append(
-            {
-                **base, "search": kind, "searched": m_name,
-                "found": found, "error_s": found - start if kind != "absent" else np.nan,
-                "r_best": mt.score, "r_wrong": mt.wrong_score,
-                "wrong_error_s": mt.wrong_offset + off0 - start,
-                "scores_mean": float(s.mean()), "scores_std": float(s.std()),
-                "n_scored": len(s), "match_s": time.perf_counter() - t1,
-            }
-        )  # fmt: skip
+        row = {
+            **base, "search": kind, "searched": m_name,
+            "found": found, "error_s": found - start if kind != "absent" else np.nan,
+            "r_best": mt.score, "r_wrong": mt.wrong_score,
+            "wrong_error_s": mt.wrong_offset + off0 - start,
+            "scores_mean": float(s.mean()), "scores_std": float(s.std()),
+            "n_scored": len(s), "match_s": time.perf_counter() - t1,
+        }  # fmt: skip
+        if kind != "absent":  # the level gap at the true start (D38)
+            row["level_gap_hz"] = float(gap[start - off0])
+        for name, tol in LEVEL_TOLS.items():
+            g = gate(r_all, gap, tol)
+            row[f"kept_{name}"] = float(np.mean(~np.isnan(g[~np.isnan(r_all)])))
+            if np.isnan(g).all():
+                continue
+            mg = best_of(g, base["n_valid"])
+            row |= {
+                f"error_s_{name}": mg.offset + off0 - start if kind != "absent" else np.nan,
+                f"r_best_{name}": mg.score, f"r_wrong_{name}": mg.wrong_score,
+            }  # fmt: skip
+        rows.append(row)
     return rows
 
 
@@ -143,6 +159,7 @@ def main() -> None:
     p.add_argument("--per-cell", type=int, default=8)
     p.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 4))
     p.add_argument("--quick", action="store_true", help="2 clips, few cells")
+    p.add_argument("--out", type=Path, default=OUT, help="output folder")
     a = p.parse_args()
     if not dg.have_ffmpeg():
         raise SystemExit("ffmpeg is needed for the codec conditions")
@@ -152,7 +169,7 @@ def main() -> None:
     tasks = list(itertools.product(conds, snrs, lengths, range(n)))
     # Longest first, so the pool doesn't end waiting on one 20-minute clip.
     tasks.sort(key=lambda t: -t[2])
-    OUT.mkdir(parents=True, exist_ok=True)
+    a.out.mkdir(parents=True, exist_ok=True)
     t0 = time.perf_counter()
     rows: list[dict] = []
     with ProcessPoolExecutor(a.workers) as ex:
@@ -160,7 +177,7 @@ def main() -> None:
             rows.extend(r)
             if i % 100 == 0:
                 print(f"{i}/{len(tasks)} clips, {time.perf_counter() - t0:.0f} s")
-    out = OUT / ("results-quick.csv" if a.quick else "results.csv")
+    out = a.out / ("results-quick.csv" if a.quick else "results.csv")
     pd.DataFrame(rows).to_csv(out, index=False)
     print(
         f"{len(tasks)} clips, {len(rows)} searches in {time.perf_counter() - t0:.0f} s -> {out}"

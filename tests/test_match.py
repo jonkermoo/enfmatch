@@ -108,3 +108,19 @@ def test_a_one_minute_clip_is_never_confident() -> None:
     ref = grid_like_curve(20_000, rng)
     m = match(ref[5000:5060].copy(), ref)
     assert m.offset == 5000 and not m.confident
+
+
+def test_level_gap_is_clip_minus_grid_and_the_gate_uses_it() -> None:
+    """D38 guard: a clip read 0.008 Hz high (a recorder clock ~160 ppm slow)
+    shows a gap of +0.008 Hz at its true place; a 5 mHz gate then rules the
+    true place out, a 10 mHz gate keeps it."""
+    from enfmatch.match import gate, score_and_level
+
+    rng = np.random.default_rng(38)
+    ref = grid_like_curve(20_000, rng)
+    clip = ref[7000:7600] + 0.008
+    r, gap = score_and_level(clip, ref)
+    assert gap[7000] == pytest.approx(0.008, abs=1e-9)
+    assert np.isnan(gate(r, gap, 0.005)[7000])
+    assert match(clip, ref, level_tol=0.010).offset == 7000
+    assert match(clip, ref, level_tol=0.005).offset != 7000

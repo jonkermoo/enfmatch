@@ -103,10 +103,16 @@ def _xcorr(ref: np.ndarray, clip: np.ndarray) -> np.ndarray:
     return signal.correlate(ref, clip, mode="valid", method="fft")
 
 
-def score_offsets(
+def score_and_level(
     clip: np.ndarray, ref: np.ndarray, min_valid: float = MIN_VALID
-) -> np.ndarray:
-    """Pearson r of clip against ref at every offset, NaN where not scorable."""
+) -> tuple[np.ndarray, np.ndarray]:
+    """Shape score and level gap of clip against ref at every offset.
+
+    Returns (r, gap): r is Pearson's r (NaN where not scorable); gap is the
+    clip's average frequency minus the reference's average over the same
+    seconds, in Hz (D38). Pearson's r ignores the average on purpose, so the
+    two measure different things: r how the curves move, gap where they sit.
+    """
     clip = np.asarray(clip, dtype=np.float64)
     ref = np.asarray(ref, dtype=np.float64)
     n = len(clip)
@@ -118,8 +124,9 @@ def score_offsets(
         raise ValueError("clip has fewer than 2 valid readings")
     # Subtract a typical level first: the sums then stay small and the FFT's
     # rounding error doesn't swamp the tiny variations we care about.
-    a = np.where(mc, clip - np.nanmean(clip), 0.0)
-    b = np.where(mr, ref - np.nanmean(ref), 0.0)
+    clip_mean, ref_mean = np.nanmean(clip), np.nanmean(ref)
+    a = np.where(mc, clip - clip_mean, 0.0)
+    b = np.where(mr, ref - ref_mean, 0.0)
     wc, wr = mc.astype(np.float64), mr.astype(np.float64)
 
     count = _xcorr(wr, wc)  # seconds valid in both
@@ -136,13 +143,28 @@ def score_offsets(
         vb = sbb - sb * sb / count
         r = cov / np.sqrt(va * vb)
         flat = (va <= count * MIN_STD_HZ**2) | (vb <= count * MIN_STD_HZ**2)
+        gap = (clip_mean + sa / count) - (ref_mean + sb / count)
     ok = (count >= min_valid * n_clip) & (count >= 2) & ~flat
-    return np.where(ok, np.clip(r, -1.0, 1.0), np.nan)
+    return np.where(ok, np.clip(r, -1.0, 1.0), np.nan), np.where(ok, gap, np.nan)
 
 
-def match(clip: np.ndarray, ref: np.ndarray, min_valid: float = MIN_VALID) -> Match:
-    """Best offset of clip in ref, plus the best wrong offset (> 60 s away)."""
-    scores = score_offsets(clip, ref, min_valid)
+def score_offsets(
+    clip: np.ndarray, ref: np.ndarray, min_valid: float = MIN_VALID
+) -> np.ndarray:
+    """Pearson r of clip against ref at every offset, NaN where not scorable."""
+    return score_and_level(clip, ref, min_valid)[0]
+
+
+def gate(r: np.ndarray, gap: np.ndarray, level_tol: float | None) -> np.ndarray:
+    """Scores with every offset whose level gap exceeds level_tol (Hz) removed."""
+    if level_tol is None:
+        return r
+    with np.errstate(invalid="ignore"):
+        return np.where(np.abs(gap) <= level_tol, r, np.nan)
+
+
+def best_of(scores: np.ndarray, n_valid: int) -> Match:
+    """The best offset and the best one more than WRONG_GAP_S away."""
     if np.isnan(scores).all():
         raise ValueError("no offset had enough valid seconds to score")
     best = int(np.nanargmax(scores))
@@ -153,8 +175,23 @@ def match(clip: np.ndarray, ref: np.ndarray, min_valid: float = MIN_VALID) -> Ma
     else:
         w = int(np.nanargmax(wrong))
         ws = float(wrong[w])
-    n_valid = int((~np.isnan(np.asarray(clip, dtype=np.float64))).sum())
     return Match(best, float(scores[best]), w, ws, scores, n_valid)
+
+
+def match(
+    clip: np.ndarray,
+    ref: np.ndarray,
+    min_valid: float = MIN_VALID,
+    level_tol: float | None = None,
+) -> Match:
+    """Best offset of clip in ref, plus the best wrong offset (> 60 s away).
+
+    With level_tol (Hz), only offsets where the clip's average frequency is
+    within level_tol of the reference's are considered (D38).
+    """
+    r, gap = score_and_level(clip, ref, min_valid)
+    n_valid = int((~np.isnan(np.asarray(clip, dtype=np.float64))).sum())
+    return best_of(gate(r, gap, level_tol), n_valid)
 
 
 @dataclass(frozen=True)

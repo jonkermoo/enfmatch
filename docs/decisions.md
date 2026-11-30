@@ -14,6 +14,78 @@ Nothing right now.
 
 ---
 
+## Decided after step 6 (2026-11-30)
+
+### D38. Check the hum's level, not just its shape? Measured; kept in the library, off in the command (decided by the owner, 2026-11-30: option C)
+**The idea:** matching uses Pearson's r, which only compares how the curves rise and fall and ignores their average level. But the grid's level wanders (about ±0.05 Hz over hours), so a clip reading 49.96 Hz on average can't be from a stretch where the grid averaged 50.03 Hz. A **level gate** keeps only the candidate times where the clip's average is within ±tol of the grid's over the same seconds. It's cheap: the averages come from the same running sums as r (`match.score_and_level`, `match.gate`, `match(..., level_tol=)`).
+**Measured:** step 4's 2,520 clips again (same clips, same seeds), with gates of ±2, 5, 10 and 20 mHz (`uv run scripts/degradation_sweep.py --per-cell 10 --out out/level`, then `uv run scripts/level_report.py`; 23 min). Thresholds re-measured for each gate from the absent searches (1 % false matches); held out on odd-numbered clips: 0.5-2.7 %.
+| Share of all clips | 30 s | 1 min | 2 min | 5 min | 10 min | 20 min |
+|---|---|---|---|---|---|---|
+| Right, shape only (today) | 0 | 1.9 | 40.2 | 51.7 | 55.0 | 56.0 |
+| Right, ±5 mHz gate | 0 | 11.2 | 46.7 | 52.4 | 55.2 | 56.4 |
+| Right and confident, shape only | 0 | 0 | 31.2 | 49.0 | 50.5 | 51.7 |
+| Right and confident, ±5 mHz | 0 | 1.2 | 35.0 | 49.3 | 51.2 | 51.7 |
+| Right and confident, ±10 mHz | 0 | 0.5 | 36.9 | 49.3 | 51.2 | 52.1 |
+| **Wrong but confident, ±2 mHz** | 1.2 | 0.7 | 0.7 | **6.4** | **7.9** | **8.6** |
+
+(A third of the clips are at -5 or -10 dB, where nothing works, and the phone chain also fails at 0 and 10 dB, so about 56 % is the ceiling here. The changes are what matter.)
+**What it means:**
+- **1-minute clips with a clear hum:** right 2-12 % of the time before, 23-40 % with ±5 mHz. But a minute still almost never clears the confidence bar, so the command would still say "no confident match".
+- **2-minute clips:** confident and right goes from 31 % to 35-37 %. A real but small gain.
+- **5 minutes and up:** no change. The shape alone was already enough.
+- **30 seconds: nothing helps.** A 16 s reading window leaves about 15 readings, and neighbours overlap, so a 30 s clip holds only two or three independent readings. Too little information, whatever the score.
+- **A gate narrower than the recorder's clock error is dangerous.** The ±50 ppm clock-drift clips read 2.5 mHz off, so ±2 mHz shut out their true time, and the best remaining wrong time was then confident 6-9 % of the time. A wrong answer with confidence is the one failure the tool must not have.
+- **Faint hum reads closer to 50.000 Hz than it is.** At 0 dB the level is typically 1.5-3 mHz off, sometimes 15-50 mHz; at -5 dB and below, readings are mostly noise spread across the band, and their average drifts to its middle. Gating such clips only removes more chances, but they fail anyway.
+
+**Options:**
+- **A. Don't use it.** Keep shape-only matching. Lose the small gain at 1-2 minutes.
+- **B. Use ±10 mHz by default,** with the thresholds re-measured above and a `--no-level` switch. Gains: 2-minute clips confident a bit more often (+6 points). Cost: a new assumption, that the recorder's clock is within about ±200 ppm (10 mHz at 50 Hz). Phones and sound cards are usually within ±50 ppm, but if one isn't, the gate can produce the confident wrong answers seen at ±2 mHz. Step 4 only tested ±50 ppm, so the risk beyond that is unmeasured.
+- **C. Keep the code and the measurement, but leave it off** (recommended). The command stays shape-only; the gate stays in the library for later, e.g. a shortlist for short clips ("the true time is among these candidates") or claim checks on a narrow window, where its pruning matters more.
+
+**Decided: C** (recommended, and your call). The gain is small where it shows at all, and it buys that gain with an assumption that, when wrong, breaks the tool's main promise (no confident wrong answers). The real lever for short clips is probably more independent readings (a shorter reading window), not a better score. That is the next thing to measure, if short clips matter to you.
+**Would change if:** a sweep with clock errors up to ±200-300 ppm shows ±10 mHz stays safe (then B), or the shortlist idea needs it.
+
+
+---
+
+## Decided in step 6 (2026-11-28)
+
+### D34. The `enfmatch` command: one file, a named search window, plain-text answers (provisional; revisit in step 7 with the README)
+**What it is:** `enfmatch clip.m4a --month 2026-06` (or `--date 2026-06-17`, a UK day; or `--claim "2026-06-10 14:40"`, which searches the claim's month). It prints: the audio's format, which harmonic it used and how strong the hum is (median peak SNR next to step 4's yardstick), the best match in UTC and UK time with its score and confidence, then the answer: a time, or "no confident match". Then the claim check (D35) and the edit check (D36). `--json` prints the same as JSON for scripts. Code: `src/enfmatch/cli.py`; the checks themselves are in `src/enfmatch/check.py` so the demo uses exactly the same code.
+**A window must be named.** D27's threshold was measured for one month: about 1 % of searches of a month the clip isn't in look confident. Searching all 16 ingested months at once gives about 16 chances of a lucky fit (statisticians call this the multiple comparisons problem), so the 1 % would become roughly 15 %. Until that is measured, the command refuses to search without a window.
+**Claims are UK clock time** (what a person or a web page says), or UTC with a trailing `Z`. `--date` is a UK day; `--month` is a UTC calendar month, like the stored files.
+**Rejected:** searching every ingested month by default (uncalibrated, see above); a separate subcommand per question (`enfmatch locate`, `enfmatch verify`; more to learn for three answers that come from one search).
+**Cost:** you must know roughly when a clip was made, to the month. Fine for checking claims, the tool's main use; not for dating a clip from nothing.
+**Would change if:** a multi-month threshold is measured (rerun step 4's absent searches over a year).
+
+### D35. Checking a claimed time: supported, contradicted or inconclusive (provisional; revisit when the real clips are graded)
+**The rule:** search the window. If the best match isn't confident (D27), the claim is **inconclusive**, whatever the clip scores at the claimed time. If it is confident and within **2 s** of the claim, **supported**; if confident and further away, **contradicted**, with the difference reported (e.g. "+7 d 0 h 0 min 0 s").
+**Why weak hum never contradicts:** a clip with no hum fits nowhere, including at the true time. Calling that "contradicted" would turn absence of evidence into evidence. The tool says "can't say" instead (the spec's "no confident match"). Guard-tested: a clip of pure noise is inconclusive.
+**Why 2 s:** step 4 counts "right" as within 1 s; a second more allows for how a file was cut (Parliament's downloads may start a second or two off, D32). A human claim like "about 2:40pm" is coarser, so the report always shows the actual difference too.
+**Also reported:** the score at the claimed time, which shows *how badly* the clip fits there (-0.43 in the synthetic demo, against 0.995 at the true time).
+**Rejected:** judging the claim by its own score alone ("r at the claim below 0.5: contradicted"): a noisy clip scores low everywhere, so that would contradict true claims about noisy clips.
+**Cost:** a claim outside the search window can't be contradicted by a match that isn't searched. Searching the claim's month covers "wrong day" and "wrong week"; a wrong year needs that year's month searched too.
+
+### D36. Catching edits: place each 5-minute segment on its own (provisional; revisit on the real clips)
+**How it works:** cut the clip's ENF curve into whole 5-minute segments (a 20-minute clip gives 4; a shorter tail is left out). Search the whole window for each one separately. In an unedited clip, segment k is found exactly k x 5 minutes after the clip's start, so every segment implies the same start time. Audio from two times joined together (a splice), or a stretch cut out, makes the segments after the join imply a different start. Confident segments are grouped by implied start (within 2 s): two or more groups is **edited**, one group of two or more is **consistent**, fewer than two confident segments is **cannot tell**.
+**Why 5 minutes:** step 4 found 5-minute clips at a decent hum strength right every time and confident 92-95 % of the time; 2-minute clips mostly weren't confident. Shorter segments would locate an edit more precisely but miss more often.
+**Why search each segment over the whole window** rather than only near the whole clip's match: a segment from somewhere else must be free to be found somewhere else. Searching near the main match would hide exactly what we're looking for.
+**Measured on synthetic audio (step 6 demo):** two 20-minute recordings, the first 10 minutes of one joined to the last 10 of the other: segments 0-1 imply 14:40:00 UK, segments 2-3 imply 12:05:00 UK, exactly the two true starts. The whole spliced clip gets "no confident match", which is honest: it doesn't come from any one time.
+**Guard tests:** a join, a cut-out stretch, and an unedited clip (`tests/test_check.py`).
+**Cost and limits:**
+- A clip under 10 minutes can't be checked (needs 2 confident segments).
+- An edit shorter than about 5 minutes, or one that lands mid-segment, may go unseen: the segment straddling it fits neither time and simply isn't confident.
+- False alarms: each confident segment has a small chance (about 1 % per month searched, D27) of being confidently wrong, which would read as "edited". With 4 segments, up to a few per cent of clean clips. Not yet measured on real audio.
+- Cuts of whole seconds are found; cuts under 2 s pass as consistent.
+**Would change if:** the real clips show false "edited" verdicts, or the step 4 suite is rerun with splices to measure detection and false-alarm rates (a step 7 candidate).
+
+### D37. The demo: synthetic now, real when the clips arrive (decided)
+**`scripts/demo.py --synthetic`** builds two 20-minute recordings from NESO's real June 2026 log at the two clips' times (17 June 2026, 14:40 and 12:05 UK), adds noise at 15 dB band SNR (step 4: reliable from 10 dB, so fair rather than flattering) and saves them as AAC `.m4a`. It runs the three demo cases, then runs the installed `enfmatch` command on the files, including an audio splice (allowed: the audio is ours). **`scripts/demo.py`** (no flag) runs the same three cases on the real Parliament clips once they're in `data/samples/`, joining their ENF curves rather than their audio (D31).
+**Figures:** synthetic ones are committed as `docs/figures/step6-synthetic-*.png` (our audio and NESO's open data only). Real ones are written to `out/step6/real/`; they show only computed curves and scores, which D31 allows publishing, so they can be committed once we've looked at them.
+**Why both:** the synthetic run proves the program works end to end today; the real run is the evidence the spec asks for. They are labelled so a reader can't mistake one for the other.
+
+---
+
 ## Decided in step 5 (2026-11-28)
 
 ### D32. Reading real files and grading them against a claimed time (provisional; revisit when the clips are graded)
