@@ -47,6 +47,24 @@ def test_utc_file_lands_on_the_second_grid(tmp_path: Path) -> None:
     np.testing.assert_array_equal(out, f)
 
 
+def test_bare_date_midnights_mean_00_00_00(tmp_path: Path) -> None:
+    """From 2026-08 NESO writes each midnight as a bare date. Each must land
+    on that day's first second, not be dropped or shift the day after it."""
+    times = [t[:10] if t.endswith("00:00:00") else t
+             for t in feb_2021("%Y-%m-%d %H:%M:%S")]  # fmt: skip
+    f = wander(FEB_2021_S)
+    start, out = read_neso_csv(write_csv(tmp_path / "f.csv", times, f))
+    assert start == pd.Timestamp("2021-02-01", tz="UTC")
+    np.testing.assert_array_equal(out, f)
+
+
+def test_bare_dates_in_an_offset_file_are_still_refused(tmp_path: Path) -> None:
+    times = feb_2021("%Y-%m-%d %H:%M:%S", " +0000")
+    times[86_400] = "2021-02-02"
+    with pytest.raises(ReferenceFormatError, match="mixed"):
+        read_neso_csv(write_csv(tmp_path / "f.csv", times, wander(FEB_2021_S)))
+
+
 def test_offset_file_is_converted_to_utc(tmp_path: Path) -> None:
     # Local summer time (+0100) one hour ahead: 01:00 local is 00:00 UTC.
     t = pd.date_range("2021-02-01 01:00", periods=FEB_2021_S, freq="s")

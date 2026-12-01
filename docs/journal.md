@@ -3,9 +3,17 @@
 The project's running record: where things stand, what happened, what we found, and what I learned. Updated at the end of every working session. Every choice and its reasoning is in [decisions.md](decisions.md).
 
 ## Where things stand
-_Rewritten each session. Last updated 2026-11-30 (step 6 built; D38 decided; steps 5 and 6 both wait on the same five downloads, which will be the program's first test on real recordings)._
+_Rewritten each session. Last updated 2026-11-30 (step 6 built; D38 decided; five YouTube clips added, D39; steps 5 and 6 both wait on the same five downloads, which will be the program's first test on real recordings)._
 
-> **Nothing needs your call. One thing needs your hands: download the five clips** listed in [step5-clips.csv](step5-clips.csv) into `data/samples/`, named as in its `name` column (any extension). On each sitting's page: Download, Audio, set the start and end, accept the terms, and the link arrives by email. The form shows times in **your computer's time zone**, not UK time (checked in the page's code), so in New York type the UK time minus 5 hours (e.g. 14:05 UK -> 09:05). Say exactly what you typed. Then two commands finish both steps: `uv run scripts/grade_clips.py` (step 5) and `uv run scripts/demo.py` (step 6).
+> **Nothing needs your call. One thing needs your hands: download the clips.** Easiest first: five UK live streams saved on YouTube (D39), each 20 minutes taken 10 minutes in. Install the downloader once (`brew install yt-dlp`), then from the project folder:
+> ```
+> yt-dlp -f bestaudio --download-sections "*00:10:00-00:30:00" -o "data/samples/2026-09-18-lincs.%(ext)s" "https://www.youtube.com/watch?v=um2ec4-Vmgw"
+> yt-dlp -f bestaudio --download-sections "*00:10:00-00:30:00" -o "data/samples/2026-09-24-gloucester.%(ext)s" "https://www.youtube.com/watch?v=6bZ-vxiMjZ8"
+> yt-dlp -f bestaudio --download-sections "*00:10:00-00:30:00" -o "data/samples/2026-02-12-bristol.%(ext)s" "https://www.youtube.com/watch?v=v_LMfxfnQp4"
+> yt-dlp -f bestaudio --download-sections "*00:10:00-00:30:00" -o "data/samples/2026-08-14-chester.%(ext)s" "https://www.youtube.com/watch?v=EbJT1KIr3ZU"
+> yt-dlp -f bestaudio --download-sections "*00:10:00-00:30:00" -o "data/samples/2026-10-11-dunstable.%(ext)s" "https://www.youtube.com/watch?v=js1dDTuhAy4"
+> ```
+> Then `uv run scripts/grade_clips.py` grades whichever clips are there. The five Parliament clips (D30) are still in the list; they're optional now. Their form shows **your computer's time zone**, so in New York type the UK time minus 5 hours.
 >
 > D28: "confident" stays at 1 % false matches per month searched; re-decide with a bigger measurement before the README (step 7).
 
@@ -43,6 +51,27 @@ _Rewritten each session. Last updated 2026-11-30 (step 6 built; D38 decided; ste
 
 ## Log
 Newest first. Each entry: goal, what happened, wins, losses and mistakes, and which decisions were made (full reasoning in [decisions.md](decisions.md)).
+
+### 2026-11-30: Easier real clips: UK live streams on YouTube (D39)
+**Goal:** you said any real clip would do, since the point is to see whether the program finds timestamps on real recordings, and asked me to find them. The Parliament form emails every link, so I looked for recordings whose start time is recorded somewhere we can read.
+
+**What was found**
+- **YouTube records when a live stream started, to the second.** A finished live stream's page data holds `liveBroadcastDetails.startTimestamp`. The page itself shows only the date. That makes any saved UK live stream a recording with a known start.
+- **Five chosen** (D39): Bristol City Council (Feb 2026), Chester Cathedral evensong (Aug), Lincolnshire County Council (Sep), Gloucester City Council (Sep), and a Methodist church service in Dunstable (Oct). Four kinds of room, all in Great Britain, all in months NESO has published. Council chambers and churches run PA systems and stream gear on mains power, so there's a fair chance of hum; that's still the open question.
+- **NESO changed its file format in August 2026:** each midnight is written as the bare date (`2026-08-02` instead of `2026-08-02 00:00:00`), 31 rows a month. The reader refused the files, as designed, rather than guess. Now a bare date is accepted only in a file whose other rows are plain UTC times, and means 00:00:00. Fetched and ingested 2026-02, -08, -09 and -10. September 2026 has 11,158 frozen seconds (0.44 %, the most of any month so far), none in the clip windows.
+
+**Wins**
+- No email forms: five commands download all five clips.
+- The reader's strictness caught a silent format change instead of misplacing a midnight.
+
+**Losses and mistakes**
+- Nothing is downloaded or graded yet: you download the clips (I don't download media).
+- The start is less certain than Parliament's: the saved video may begin a few seconds before or after the recorded live start (Lincolnshire's video is 18 s longer than its live start-to-end). The grading will show it.
+- The first search script found nothing: YouTube's search pages changed layout, so I read the video IDs a different way.
+
+**Sabotage check (D24):** making bare dates mean 12:00:00 instead of 00:00:00 failed the new test (a duplicate second). Restored.
+
+**Choices made:** D39 (YouTube live streams as a second source, provisional).
 
 ### 2026-11-28: Can the hum's level rescue short clips? (side question after step 6, D38)
 **Goal:** you asked what we can do about clips under 2 minutes (no answer, not even an approximate one) and about searching only one month at a time. Of my ideas you picked "use the hum's level, not just its shape" to try first.

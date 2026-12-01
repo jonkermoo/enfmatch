@@ -14,6 +14,28 @@ Nothing right now.
 
 ---
 
+## Decided 2026-11-30
+
+### D39. More real clips: UK live streams saved on YouTube, timed by YouTube's own start record (provisional; revisit when graded)
+**Why:** you asked for any real clips that would show whether the program finds timestamps on real recordings. Parliament's download form (D30) emails each link, which is slow. YouTube keeps every finished live stream, and its page data records the second the stream went live (`liveBroadcastDetails.startTimestamp`, e.g. Lincolnshire County Council, 18 Sep 2026: `09:30:50+00:00`). So a saved UK live stream is a real recording with a known start.
+**Five added to [step5-clips.csv](step5-clips.csv),** chosen for different rooms and audio set-ups, all in Great Britain (Northern Ireland is on a different grid) and all in months NESO has published (up to 2026-10):
+
+| Clip | Room | Live start (UTC) |
+|---|---|---|
+| 2026-02-12-bristol | Bristol City Council budget meeting | 14:00:41 |
+| 2026-08-14-chester | Chester Cathedral, choral evensong | 16:27:46 |
+| 2026-09-18-lincs | Lincolnshire County Council chamber | 09:30:50 |
+| 2026-09-24-gloucester | Gloucester City Council meeting | 17:25:11 |
+| 2026-10-11-dunstable | Methodist church in Dunstable, Sunday service | 09:26:24 |
+
+Each clip is minutes 10-30 of the saved stream (meetings often open on a holding slide). Its claimed start is the live start plus 10 minutes. The NESO windows have no masked seconds.
+**What isn't known, and the grading will measure:** whether second 0 of the saved video is exactly the live start. For Lincolnshire, the video is 13,080 s long but the live start and end are 13,062 s apart, so up to 18 s may sit before or after. Stream delay (encoder buffering) may add a few seconds. A constant offset across the five clips would be YouTube's, not the matcher's; each stream may also differ.
+**Rights:** these are the councils' and churches' own streams; we analyse them privately and never publish the audio, as with Parliament (D31). The figures we publish show only computed curves.
+**Rejected:** clips without a recorded start (most uploads say only the date); Northern Ireland streams (Irish grid); anything after October 2026 (no NESO data yet).
+**Cost:** a few seconds of uncertainty in the true start, against Parliament's to-the-second form. Good enough to answer "does it find real recordings", not to measure sub-second accuracy.
+
+---
+
 ## Decided after step 6 (2026-11-30)
 
 ### D38. Check the hum's level, not just its shape? Measured; kept in the library, off in the command (decided by the owner, 2026-11-30: option C)

@@ -53,7 +53,14 @@ def parse_timestamps(raw: pd.Series) -> pd.Series:
 
     Every row must be in one known format; a mix, or the 2014 day-first form,
     raises instead of guessing (pandas' guess reads 01/06/2014 as 6 January).
+    One exception: from 2026-08, NESO writes each midnight as the bare date
+    ('2026-08-02', not '2026-08-02 00:00:00'). A bare date is only accepted
+    in a file whose other rows are in the no-offset UTC form, and then means
+    00:00:00 of that day.
     """
+    date_only = raw.str.fullmatch(r"^\d{4}-\d{2}-\d{2}$")
+    if date_only.any() and raw[~date_only].str.fullmatch(_UTC).all():
+        raw = raw.where(~date_only, raw + " 00:00:00")
     if raw.str.fullmatch(_OFFSET).all():
         return pd.to_datetime(raw, format="%Y-%m-%d %H:%M:%S %z", utc=True)
     if raw.str.fullmatch(_UTC).all():
