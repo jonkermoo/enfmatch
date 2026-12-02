@@ -29,6 +29,7 @@ _Rewritten each session. Last updated 2026-11-30 (step 6 built; D38 decided; fiv
     - "Confident" lets through about 1 % of searches in a month the clip isn't in, and 92-95 % of the 5-20 minute clips it gets right.
   - Step 5, tools: clips chosen (D30), licence limits (D31), reading any audio/video file (`enfmatch.audio`, D32), searching across months (D33), UK time to UTC, `scripts/grade_clips.py`.
   - Step 6, built: the `enfmatch` command (D34), claim checking (D35), edit checking by 5-minute segments (D36), and `scripts/demo.py` (D37). On synthetic AAC recordings at the real clips' times: matched to the second, a claim 7 days off contradicted by exactly 7 days, a splice caught with both true start times named. 83 tests.
+  - One 5-minute synthetic clip through the command (2026-12-01): exact second at 10 dB band SNR, "no confident match" at 0 dB.
   - After step 6: checking the hum's level as well as its shape (D38) measured on the 2,520 clips: small gain at 1-2 minutes, none at 30 s or 5+ minutes, confident wrong answers if set too tight. Decided: kept in the library, off in the command. 84 tests.
 - **Next:** when the clips are in: grade them (step 5), run the real demo (step 6), record both honestly, including clips with no usable hum. Then step 7 (README and demo video) in its own session.
 - **Open questions:**
@@ -51,6 +52,22 @@ _Rewritten each session. Last updated 2026-11-30 (step 6 built; D38 decided; fiv
 
 ## Log
 Newest first. Each entry: goal, what happened, wins, losses and mistakes, and which decisions were made (full reasoning in [decisions.md](decisions.md)).
+
+### 2026-12-01: One 5-minute test through the command (while the real clips wait)
+**Goal:** you asked for one test on a 5-minute clip. No real clips are downloaded yet, so I built one: 5 minutes of hum following NESO's log from 24 Sep 2026 21:13:37 UK, noise added, saved once as AAC (64 kbit/s), the same recipe as the step 6 demo. Then I ran the installed `enfmatch` command on the file, giving it only the month (and, in two runs, a claim). The throwaway build script is not committed.
+
+**What was found** (table in Results)
+- At 10 dB band SNR it found the exact second (r 0.990, confidence 3.83) in about 2 s. A true claim was supported (0 s off); a claim 3 days early was contradicted by exactly +3 d.
+- At 5 dB it was 1 s off and still confident (2.12). At 0 dB it said "no confident match": its best guess was a wrong day, but at confidence 0.19 that guess wasn't given as an answer.
+
+**Wins**
+- The whole command works end to end on a 5-minute file, and it holds back when the hum is too weak instead of naming a wrong date.
+
+**Losses and mistakes**
+- Still synthetic: clean grid hum we put in ourselves. It says nothing about whether real rooms carry hum, or how far YouTube's start time is off.
+- The edit check can't run on 5 minutes (it needs at least 10).
+
+**Choices made:** none.
 
 ### 2026-11-30: Easier real clips: UK live streams on YouTube (D39)
 **Goal:** you said any real clip would do, since the point is to see whether the program finds timestamps on real recordings, and asked me to find them. The Parliament form emails every link, so I looked for recordings whose start time is recorded somewhere we can read.
@@ -432,6 +449,16 @@ Same 2,520 clips as step 4, month search; gate = the clip's average frequency wi
 | Wrong but confident, ±2 mHz | 1.2 | 0.7 | 0.7 | 6.4 | 7.9 | 8.6 |
 
 1-minute clips at +20 to +30 dB: right 2-12 % shape only, 23-40 % with ±5 mHz. Offsets a gate keeps: ±2 mHz 2.0 %, ±5 mHz 4.9 %, ±10 mHz 9.7 %, ±20 mHz 19.3 % of a month. Level gap at the true time (median / 99th percentile): +10 dB and up, 0.02-0.07 / 0.7-2.7 mHz (2.5 mHz with ±50 ppm drift); 0 dB, 1.1-2.9 / 15-49 mHz; -5 dB and below, 24-64 / 160-300 mHz.
+
+### One 5-minute clip through the command (2026-12-01)
+Built from NESO's September 2026 log, starting 24 Sep 2026 21:13:37 UK; noise, then one AAC encode (64 kbit/s). Searched with `enfmatch clip.m4a --month 2026-09`.
+| Band SNR | Peak SNR read | Answer | r | Confidence |
+|---|---|---|---|---|
+| 10 dB | 21.4 dB | 21:13:37, 0 s off | 0.990 | 3.83 |
+| 5 dB | 16.7 dB | 21:13:38, 1 s off | 0.970 | 2.12 |
+| 0 dB | 11.9 dB | no confident match (best guess 5 Sep, wrong) | 0.623 | 0.19 |
+
+At 10 dB: a claim of 24 Sep 21:13:37 was supported (0 s); a claim of 21 Sep 21:13:37 was contradicted (fits +3 d 0 h 0 min 0 s later; r at the claim -0.63). The edit check said "cannot tell" (one segment).
 
 ### Step 6 demo on synthetic recordings (2026-11-28, `uv run scripts/demo.py --synthetic`)
 Two 20-minute recordings built from NESO's June 2026 log, starting 17 Jun 2026 14:40:00 and 12:05:00 UK; noise at 15 dB band SNR, saved as AAC (64 kbit/s). Both read 26.0 dB median peak SNR (band SNR + 11 dB, as step 4 predicted). Search: all of June 2026. Figures: `docs/figures/step6-synthetic-{match,claim,splice}.png`.
