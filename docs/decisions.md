@@ -10,7 +10,36 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-Nothing right now.
+### D40. Real recordings carry grid hum only in stretches: how should the program date them? (open; your call)
+**What the first four real clips showed (2026-12-03, details in the journal's Results):**
+- **The grid hum is there, but only in stretches.** In three of the four YouTube clips, some 5-minute pieces fit NESO's log closely (r 0.84-0.98) at the same offset, and others don't fit anywhere nearby. Chester has the strongest hum (23.7 dB) yet only one of its four pieces follows the grid; the rest is something else near 50 Hz (a guess: low organ notes; the organ's bottom G is about 49 Hz). Matching the whole clip at once mixes the two, and the score sinks.
+- **Many readings are wild.** 11-48 % of the 1-second readings jump far from their neighbours (speech or music swamping the hum for a moment). Step 4's synthetic damage was steady noise, so it never produced this.
+- **As built, the program dated none of the four clips as a whole**, and gave no confident wrong answer either. Cautious, as designed, but not useful on these recordings yet.
+- **YouTube's recorded start is 12-21 s later than the real start** in every clip that matched (D39 assumed to the second). So the 2 s claim tolerance (D35) is far too tight for YouTube claims.
+- **Bristol has no usable hum** (8.3 dB, half the readings wild). Nothing will date it, and nothing should.
+
+**An experiment, not yet in the code:** dropping readings more than 20 mHz from the median of the 31 s around them (a **median filter**: the middle value of a window ignores a few wild ones, unlike the average). Settings chosen on Lincolnshire, then applied unchanged to the others.
+- Lincolnshire: the whole clip then matched, right day, 23 s before the claim, confidence 1.24.
+- Bristol: still no confident match (good: it didn't make noise look like a match).
+- Chester: made a *wrong* 5-minute match look confident, so the edit check called an unedited live stream "edited". A false alarm.
+- Dunstable: one piece confident at the right time; the whole clip not.
+
+**Options:**
+- **A. Leave the program as it is.** Report the real-clip results honestly; the README says the tool needs steady hum. Costs nothing; dates almost no real recording we've tried.
+- **B. Add the cleanup (median filter) only.** Small change; rescues Lincolnshire. But the 1 % false-match threshold was measured without it, and Chester shows it can produce confident wrong pieces. Would need the thresholds re-measured anyway.
+- **C. Date by stretches, with the cleanup, re-measured on realistic damage** (recommended). Three parts:
+  1. Add two kinds of damage to the step 4 synthetic sweep: bursts of wild readings, and stretches where a steady non-grid tone replaces the hum. Re-measure the confidence thresholds with them, with and without the cleanup.
+  2. Let the command date a clip from its best-fitting pieces: find candidate times from each piece, then count how many pieces agree on the same start. Two or more independent pieces agreeing is far stronger evidence than one; the sweep sets how strong.
+  3. Make the edit check stricter: "edited" needs each of the two times backed by more than one lone piece (Chester's false alarm had one).
+  Cost: probably two sessions, plus a sweep of about 25 minutes. Risk: the sweep may show the agreement rule can't keep false matches near 1 % at 5-minute pieces, which would push toward longer pieces and fewer datable clips.
+- **D. Like C, but skip the new synthetic damage** and tune on the four real clips. Faster, but four clips can't measure a 1 % false-match rate, and tuning on the clips you then grade flatters the result.
+
+**Recommendation: C.** It goes after the cause we saw (hum in stretches), and keeps the tool's main promise (no confident wrong answers) measured rather than hoped for.
+**Small changes, whichever option:**
+- A claim tolerance option (`--tolerance`, default 2 s) and 60 s for grading YouTube clips, since their recorded start is only good to about half a minute.
+- The command shows "nan s" as the duration of .webm files: a display bug, to fix.
+
+**Would change if:** the Gloucester clip or the Parliament clips match as whole clips without help (then stretches matter less than they seem); or the sweep in C shows the agreement rule can't stay near 1 % (then A, with the README saying so).
 
 ---
 

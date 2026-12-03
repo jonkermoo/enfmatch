@@ -3,21 +3,19 @@
 The project's running record: where things stand, what happened, what we found, and what I learned. Updated at the end of every working session. Every choice and its reasoning is in [decisions.md](decisions.md).
 
 ## Where things stand
-_Rewritten each session. Last updated 2026-11-30 (step 6 built; D38 decided; five YouTube clips added, D39; steps 5 and 6 both wait on the same five downloads, which will be the program's first test on real recordings)._
+_Rewritten each session. Last updated 2026-12-03 (first real recordings tested: four YouTube clips; D40 open)._
 
-> **Nothing needs your call. One thing needs your hands: download the clips.** Easiest first: five UK live streams saved on YouTube (D39), each 20 minutes taken 10 minutes in. Install the downloader once (`brew install yt-dlp`), then from the project folder:
+> **Your call: D40** ([decisions.md](decisions.md)). Real recordings carry grid hum only in stretches, so the program, as built, dated none of the four clips as a whole (and gave no confident wrong answer). **Recommended: C:** add realistic damage (bursts of wild readings, stretches of non-grid tone) to the synthetic sweep, re-measure the thresholds, then date clips by the 5-minute pieces that agree. Alternatives: leave it (A), add only the median-filter cleanup (B), or tune on the real clips (D, not recommended).
+>
+> **Your hands, optional:** the fifth clip, Gloucester, stalled at 4 minutes. From the project folder:
 > ```
-> yt-dlp -f bestaudio --download-sections "*00:10:00-00:30:00" -o "data/samples/2026-09-18-lincs.%(ext)s" "https://www.youtube.com/watch?v=um2ec4-Vmgw"
-> yt-dlp -f bestaudio --download-sections "*00:10:00-00:30:00" -o "data/samples/2026-09-24-gloucester.%(ext)s" "https://www.youtube.com/watch?v=6bZ-vxiMjZ8"
-> yt-dlp -f bestaudio --download-sections "*00:10:00-00:30:00" -o "data/samples/2026-02-12-bristol.%(ext)s" "https://www.youtube.com/watch?v=v_LMfxfnQp4"
-> yt-dlp -f bestaudio --download-sections "*00:10:00-00:30:00" -o "data/samples/2026-08-14-chester.%(ext)s" "https://www.youtube.com/watch?v=EbJT1KIr3ZU"
-> yt-dlp -f bestaudio --download-sections "*00:10:00-00:30:00" -o "data/samples/2026-10-11-dunstable.%(ext)s" "https://www.youtube.com/watch?v=js1dDTuhAy4"
+> yt-dlp --no-continue -f bestaudio --download-sections "*00:10:00-00:30:00" -o "data/samples/2026-09-24-gloucester.%(ext)s" "https://www.youtube.com/watch?v=6bZ-vxiMjZ8"
 > ```
-> Then `uv run scripts/grade_clips.py` grades whichever clips are there. The five Parliament clips (D30) are still in the list; they're optional now. Their form shows **your computer's time zone**, so in New York type the UK time minus 5 hours.
+> The Parliament clips (D30) are still optional.
 >
 > D28: "confident" stays at 1 % false matches per month searched; re-decide with a bigger measurement before the README (step 7).
 
-- **Phase:** Great Britain MVP. **The program exists and works on synthetic recordings; it has not yet met a real one.** Everything so far was tested on hum we built ourselves from NESO's real grid log. The five Parliament clips are the first real test.
+- **Phase:** Great Britain MVP. **The program works on synthetic recordings and has now met real ones:** on four YouTube live streams the grid hum shows up in 5-to-15-minute stretches, which line up with NESO's log at 12-21 s before YouTube's recorded start; but matching a whole clip at once fails (D40).
 - **Done:**
   - Brief, spec, public repo, MIT license. `uv` project (Python 3.12; numpy, pandas, matplotlib, scipy; dev: pytest, ruff). CI runs the check command on every push (D23).
   - Step 1: NESO data, UTC (D7), frozen stretches (D10), tests and lint (D11), one `.npy` per month (D12).
@@ -30,12 +28,14 @@ _Rewritten each session. Last updated 2026-11-30 (step 6 built; D38 decided; fiv
   - Step 5, tools: clips chosen (D30), licence limits (D31), reading any audio/video file (`enfmatch.audio`, D32), searching across months (D33), UK time to UTC, `scripts/grade_clips.py`.
   - Step 6, built: the `enfmatch` command (D34), claim checking (D35), edit checking by 5-minute segments (D36), and `scripts/demo.py` (D37). On synthetic AAC recordings at the real clips' times: matched to the second, a claim 7 days off contradicted by exactly 7 days, a splice caught with both true start times named. 83 tests.
   - One 5-minute synthetic clip through the command (2026-12-01): exact second at 10 dB band SNR, "no confident match" at 0 dB.
+  - Step 5, first real clips (2026-12-03): Lincolnshire, Chester, Dunstable and Bristol graded by hand with throwaway scripts (not yet `scripts/grade_clips.py`). Results table below; D40 open.
   - After step 6: checking the hum's level as well as its shape (D38) measured on the 2,520 clips: small gain at 1-2 minutes, none at 30 s or 5+ minutes, confident wrong answers if set too tight. Decided: kept in the library, off in the command. 84 tests.
-- **Next:** when the clips are in: grade them (step 5), run the real demo (step 6), record both honestly, including clips with no usable hum. Then step 7 (README and demo video) in its own session.
+- **Next:** your call on D40. If C: the new synthetic damage and re-measured thresholds (one session), then dating by agreeing pieces and a stricter edit check (one session), then grade the real clips again with `scripts/grade_clips.py` and run the real demo. Step 7 (README, demo video) after that.
 - **Open questions:**
+  - Why do only some stretches follow the grid? Chester's strong non-grid tone near 50 Hz is unexplained (low organ notes are a guess).
   - Does Parliament's broadcast audio carry usable hum at all? Step 4 says a 5+ minute clip needs a median peak SNR of about 18 dB to be reliably right; below 10 dB it never is (Results). If none does, the real demo can't run and that is the result.
   - Does Parliament's download start exactly at the asked second? The same offset on every clip would say no.
-  - How often does the edit check cry wolf on real, unedited audio (D36)? The four unedited clips are a first look; a proper rate needs a sweep.
+  - How often does the edit check cry wolf on real, unedited audio (D36)? First look: once in four clips, and only with the cleanup on (Chester). A proper rate needs a sweep (D40 C).
   - Short clips: the level gate (D38) barely helps; a shorter reading window (more independent readings per clip) is the next lever to measure, if short clips matter.
   - At 0 dB long clips often land 2-13 s off rather than exactly. Interpolating the score peak, or a longer window, might tighten them (D19 still provisional).
   - What a NESO value means: an instant or an average (D17). Matters only for sub-second claims.
@@ -46,12 +46,38 @@ _Rewritten each session. Last updated 2026-11-30 (step 6 built; D38 decided; fiv
 2. [x] Run an existing tool (Heaton's enf-matching) end to end as a benchmark
 3. [x] Our own extraction + matching
 4. [x] Synthetic tests with realistic degradation; accuracy charts
-5. [ ] Real UK clips with known times, graded (tools built; waiting for the downloads)
-6. [ ] Demo: one real clip matched, a wrong date rejected, a splice caught (built and run on synthetic recordings; the real run waits for the same downloads)
+5. [ ] Real UK clips with known times, graded (four YouTube clips tested 2026-12-03: hum in stretches, D40 open)
+6. [ ] Demo: one real clip matched, a wrong date rejected, a splice caught (built and run on synthetic recordings; the real run waits on D40)
 7. [ ] README + demo video
 
 ## Log
 Newest first. Each entry: goal, what happened, wins, losses and mistakes, and which decisions were made (full reasoning in [decisions.md](decisions.md)).
+
+### 2026-12-03: The first real recordings (step 5, part 2)
+**Goal:** you downloaded four of the five YouTube live streams (D39); Gloucester stalled. Test each with the command, and find out why it fails where it does.
+
+**What happened**
+- **As built, the command dated none of the four as a whole.** Every answer was "no confident match"; Lincolnshire's claim came back inconclusive, not contradicted. No confident wrong answer.
+- **Why (Lincolnshire first):** the 50 Hz hum has the grid's level and spread (50.101 vs 50.093 Hz; 63 vs 62 mHz), but 18 % of its readings are wild: far from their neighbours, probably speech swamping the hum for a moment. Dropping readings more than 20 mHz from the median of the surrounding 31 s took the fit near the claim from r 0.51 to 0.93, and a search of all of September then found 18 Sep 10:40:27 UK, confident (1.24), 23 s before the claimed start.
+- **The same cleanup, unchanged, on the other three:** Bristol has almost no hum (8.3 dB) and stayed "no confident match". Chester and Dunstable stayed undated as whole clips.
+- **Piece by piece** (each 5 minutes, near the claim): Lincolnshire 3 of 4 pieces fit at 19-21 s early; Dunstable 2 of 4 at 17-21 s; Chester 1 of 4 at 12 s, but that one fits almost perfectly (r 0.98). The pieces that don't fit, don't fit at any nearby offset, so these are not skips in the recording: the hum just isn't from the grid there. Chester's strong 23.7 dB tone near 50 Hz is mostly something else (a guess: low organ notes).
+- **YouTube's recorded live start is 12-21 s later than the real start** in all three that matched. The clips also came out 1,210 s long, not 1,200, so yt-dlp may start its cut a little early. Either way, D39's "to the second" was wrong: it's good to about half a minute.
+
+**Wins**
+- The first real recordings line up with NESO's log: the method works on real audio, in stretches.
+- The tool kept its main promise as built: no confident wrong answer on a whole clip.
+- The cleanup didn't conjure a match on Bristol, the clip with no hum.
+
+**Losses and mistakes**
+- The program as built dated none of the clips. Step 4's synthetic damage (steady noise) missed the two things real audio has: bursts of wild readings, and stretches where the 50 Hz sound isn't grid hum. So step 4 overrated real-world accuracy.
+- The cleanup made one 5-minute piece of Chester confidently wrong, and the edit check then called the unedited stream "edited". A false alarm.
+- I chose the cleanup's settings (31 s, 20 mHz) after looking at Lincolnshire. That flatters Lincolnshire; the other three were tested with them unchanged.
+- D39 assumed YouTube's start was good to the second. It's off by 12-21 s.
+- The first two downloads landed in `~/Developer/data/samples/`, because the terminal was in the parent folder; I moved them. One of my scripts searched into March 2026, which isn't ingested, and crashed; fixed by using `reference.pad_end`, as the command does.
+- The grading was done with throwaway scripts, not `scripts/grade_clips.py`; the formal run waits on D40.
+- The command prints "nan s" for a .webm file's duration (display only).
+
+**Choices made:** none decided. D40 opened (recommended: C).
 
 ### 2026-12-01: One 5-minute test through the command (while the real clips wait)
 **Goal:** you asked for one test on a 5-minute clip. No real clips are downloaded yet, so I built one: 5 minutes of hum following NESO's log from 24 Sep 2026 21:13:37 UK, noise added, saved once as AAC (64 kbit/s), the same recipe as the step 6 demo. Then I ran the installed `enfmatch` command on the file, giving it only the month (and, in two runs, a claim). The throwaway build script is not committed.
@@ -450,6 +476,17 @@ Same 2,520 clips as step 4, month search; gate = the clip's average frequency wi
 
 1-minute clips at +20 to +30 dB: right 2-12 % shape only, 23-40 % with ±5 mHz. Offsets a gate keeps: ±2 mHz 2.0 %, ±5 mHz 4.9 %, ±10 mHz 9.7 %, ±20 mHz 19.3 % of a month. Level gap at the true time (median / 99th percentile): +10 dB and up, 0.02-0.07 / 0.7-2.7 mHz (2.5 mHz with ±50 ppm drift); 0 dB, 1.1-2.9 / 15-49 mHz; -5 dB and below, 24-64 / 160-300 mHz.
 
+### First real recordings (YouTube live streams, 2026-12-03)
+Each clip is 20 minutes (1,210 s as downloaded), searched over its whole month. "Pieces" are 5-minute pieces matched within ±2 minutes of where the claim puts them, after the cleanup (readings more than 20 mHz from their 31 s median dropped).
+| Clip | Hum (median peak SNR, harmonic) | Wild readings | Whole clip, as built | Whole clip, cleaned | Pieces that fit (r) | Offset from claim |
+|---|---|---|---|---|---|---|
+| Lincolnshire (Sep) | 19.1 dB, 50 Hz | 18 % | no confident match (best 10 Sep, r 0.56) | **18 Sep, confident 1.24**, r 0.93 | 3 of 4 (0.71-0.84) | 19-23 s early |
+| Chester (Aug) | 23.7 dB, 50 Hz | 11 % | no confident match (best 12 Aug, r 0.66) | no confident match; **false "edited"** | 1 of 4 (0.98) | 12 s early |
+| Dunstable (Oct) | 11.5 dB, 50 Hz | 26 % | no confident match (r 0.22) | no confident match | 2 of 4 (0.90-0.95) | 17-21 s early |
+| Bristol (Feb) | 8.3 dB, 100 Hz | 48 % | no confident match (r 0.34) | no confident match | 0 of 4 | n/a |
+
+Pieces that don't fit score r 0.15-0.70 at scattered offsets. Synthetic clips at these hum levels scored r 0.97-0.99 as whole clips.
+
 ### One 5-minute clip through the command (2026-12-01)
 Built from NESO's September 2026 log, starting 24 Sep 2026 21:13:37 UK; noise, then one AAC encode (64 kbit/s). Searched with `enfmatch clip.m4a --month 2026-09`.
 | Band SNR | Peak SNR read | Answer | r | Confidence |
@@ -545,6 +582,10 @@ Error RMS against the truth as a 16 s window would see it: 0.39-0.43 mHz (4 rand
 ## What I've learned
 _Concepts in my own words, added as they come up._
 
+- **Median filter:** replace each reading's neighbourhood by its middle value. Unlike an average, a few wild readings barely move it, so a reading far from its local median is probably wild and can be dropped.
+- **Non-stationary signal:** one whose character changes over time. Real hum comes and goes (or is drowned by other sound near 50 Hz), so a test that treats the whole clip as one thing can fail where its parts succeed.
+- **Independent confirmation:** two separate pieces of a clip landing on the same start time is much stronger evidence than one piece alone, as long as the pieces don't overlap.
+- **Don't tune on your test:** settings chosen after looking at a clip will look good on that clip. Fair tests use them unchanged on clips they weren't tuned on.
 - **Bandpass filter:** lets through only a band of frequencies (here 49.8-50.2 Hz) and weakens everything else, so speech and rumble don't drown out the hum.
 - **Causal filter and group delay:** a filter that only sees the past (works live, sample by sample) holds back slow changes by a fixed-ish time, its group delay. The narrower the band, the longer the delay: 5 s for a 0.4 Hz band. Filtering forwards and then backwards ("zero-phase") cancels it.
 - **STFT (short-time Fourier transform):** cut the audio into short overlapping windows and find which frequencies are in each one. You get frequency content over time; picking the loudest bin near 50 Hz in each window gives the ENF curve.
