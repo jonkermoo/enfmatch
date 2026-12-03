@@ -25,6 +25,12 @@ import pandas as pd
 from enfmatch.match import CONFIDENCE_FP_TARGET, fisher_margin
 
 ROOT = Path(__file__).resolve().parent.parent
+NEW_CONDITIONS = (
+    "bursts",
+    "non-grid tone",
+    "bursts + tone",
+    "partial tone",
+)  # D41
 VARIANTS = {
     "shape": "",
     "+-2 mHz": "_L2",
@@ -66,6 +72,10 @@ def main() -> None:
         else ROOT / "out" / "level" / "results.csv"
     )
     d = pd.read_csv(path)
+    # Later sweeps add cleaned rows and the D41 conditions; this report is
+    # about step 4's damage, as extracted.
+    if "cleanup" in d:
+        d = d[(d.cleanup == 0) & ~d.condition.isin(NEW_CONDITIONS)]
     d = d[d["r_best"].notna()].copy()
     pres, absent = d[d.search == "month"].copy(), d[d.search == "absent"].copy()
     print(f"{len(pres)} clips, {len(absent)} absent searches from {path}\n")

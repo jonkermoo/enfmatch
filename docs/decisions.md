@@ -10,11 +10,31 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-Nothing right now.
+### D42. Should the command use the cleanup, and with which thresholds? (open: your call; recommendation B, then C after a fresh check)
+**What part 1 of D40 measured (2026-12-03, details in D40 and the journal's Results):** with the cleanup, readings are fewer and smoother, so a lucky fit in a month the clip isn't in scores higher. The thresholds that keep false matches at 1 % are therefore higher for cleaned readings (5 minutes: 0.256 against 0.175 uncleaned; today's table, D27, has 0.193). With its own thresholds, the cleanup keeps false matches near 1 % and turns 20-minute clips with bursts from almost never dated (1 %) to mostly dated (80 %, clear hum).
+**Options:**
+- **A. Leave the command as it is** (no cleanup, D27's thresholds). Safe as measured (0.4-1.0 % confident and elsewhere), but clips with bursts of wild readings, like all four real ones, are almost never dated.
+- **B. Cleanup on in the command, with the thresholds measured for cleaned readings** (recommended): 2 min 0.370, 5 min 0.256, 10 min 0.194, 20 min 0.173 (30 s and 1 min stay "never"). Costs a second table to keep, keyed by clip length (the sweep measured by length, and cleaned clips' reading counts vary). Measured: absent searches passing 0.9 % (5 min) and 1.3 % (20 min); confident and elsewhere 0.9 % and 1.1 %; step 4's damage about the same (within one clip in 30 at clear hum).
+- **C. B plus a guard: more than half the readings wild means "no confident match".** When most of a window is wild, the median the cleanup trusts is wild too. Measured on 5-minute cleaned pieces: confident and elsewhere 0.9 % to 0.3 %, absent passing 0.9 % to 0.4 %, right and confident unchanged. But I thought of it after looking at these very wrong answers, so it is tuned on this sweep: it needs a fresh run (new seeds, about 10 minutes) before it can be trusted.
+
+**Recommendation: B in part 2 (next session), and C once a fresh run confirms it.** Either way, part 2 must not let a whole clip be confident on its own when its pieces disagree: whole clips with a non-grid stretch that starts or ends inside them were confidently wrong 4-8 % of the time (see D40).
+**Would change if:** the fresh run shows the guard costs right answers or doesn't help (then B alone); or the real clips, graded again, show false matches passing.
 
 ---
 
 ## Decided 2026-12-03
+
+### D41. How the synthetic suite imitates real recordings: bursts and non-grid tone (provisional; the next real clips test it)
+**Why:** step 4's damage (D25) was all steady: the same noise from start to end. The first real clips (D40) showed two things it never produced. This adds both to `enfmatch.degrade` and the sweep, as three new conditions: "bursts", "non-grid tone", and "bursts + tone" (both, as in the real clips), and a fourth run apart, "partial tone", where the tone starts or ends inside the clip (20-80 % of it). Both happen in the room, so they are added to the audio before the noise, microphone and codec, and the readings are then extracted as usual: the damage reaches the readings the way real damage does, through the 16 s windows.
+| Damage | Model | Why this one |
+|---|---|---|
+| Bursts (`add_bursts`) | Noise phrases of 0.3-3 s, swelling and fading at a syllable rate (3-5 per second), each 10-30 dB above the hum in its 1 Hz band, covering 5-30 % of the time (drawn per clip) | Speech-like. Only the part of a sound inside the hum's narrow band matters to a reading, so its level is set there, like the steady noise's. Measured: 5-30 % cover gives 10-50 % wild readings, 135 mHz off typically, up to about 400 (the real clips: 11-48 %) |
+| Non-grid tone (`add_tone`, `tone_pieces`) | In some 5-minute pieces, a tone 6-12 dB louder than the hum, centred anywhere in 49.9-50.1 Hz, with its own slow wander (about 10 mHz), harmonics in the hum's proportions. The hum stays underneath. A 5-minute clip is taken over whole half the time; a longer clip loses 1 to n-1 of its n pieces | Chester's case: a strong steady tone near 50 Hz that isn't the grid, in some pieces only. A wandering tone is the harder case: a flat one fits nothing, a wandering one can fit some stretch of a month by luck, like a recording from another day. Harmonics so the picker (D26) can't escape to 100 Hz |
+**Options weighed for the tone:** perfectly steady (too easy: no shape to match), a second grid curve from another month (the hardest case, but it *is* a grid recording, so "wrong" would really be "right about the wrong day"), or a steady tone with a slow wander of its own (chosen: between the two, and what a drifting machine or generator would do).
+**Rejected:** recorded speech or music (needs media we'd have to download and couldn't commit); tuning the burst level on the four real clips (D40's rule: don't tune on the clips you then grade).
+**A flaw found and patched:** in the main conditions a tone stretch always covers whole 5-minute pieces, so a 5-minute test clip is all tone or all grid. Real stretches won't line up with the pieces we cut. Looking at the confident wrong answers showed the danger is exactly the clip with a tone edge inside it, so "partial tone" was added and run separately (it was not used to set any threshold).
+**Cost:** these are guesses at what real rooms do, set to match four clips' wild-reading counts; the numbers only mean something relative to this model, like D25's. The tone's centre range and wander are not measured from real audio (Chester's tone is unexplained).
+**Would change if:** the next real clips' wild-reading share or non-grid pieces look unlike these (e.g. tones far outside 49.9-50.1 Hz, or wild readings that come in long runs).
 
 ### D40. Real recordings carry grid hum only in stretches: how should the program date them? (decided by the owner, 2026-12-03: option C)
 **What the first four real clips showed (2026-12-03, details in the journal's Results):**
@@ -47,6 +67,13 @@ Nothing right now.
 
 **Would change if:** the Gloucester clip or the Parliament clips match as whole clips without help (then stretches matter less than they seem); or the sweep in C shows the agreement rule can't stay near 1 % (then A, with the README saying so).
 **Plan:** session 1, the new synthetic damage and re-measured thresholds (with and without the cleanup); session 2, dating by agreeing pieces, the stricter edit check and `--tolerance`; then grade the real clips again with `scripts/grade_clips.py`.
+**Part 1 done (2026-12-03):** the two kinds of damage are in the sweep (D41), the cleanup is in the library (`extract.clean`, `extract_best_harmonic(..., cleanup=True)`, off by default, settings unchanged: 31 s, 20 mHz), and the sweep ran with and without it: 3,600 clips in 10 conditions plus 1,560 held-out clips of the new damage (`scripts/realistic_report.py`; tables in the journal's Results). What it says:
+- **5-minute pieces can stay near 1 % false matches, with thresholds measured for them.** Pooled over every condition and band SNR: searches of a month the clip isn't in passed 1.0 % (uncleaned) and 0.9 % (cleaned) on held-out clips; answers confident and more than 30 s off were 0.4 % and 0.9 %. A 5-minute piece taken over whole by the tone (no grid hum at all) was confident 1.0 % (uncleaned) and 0 % (cleaned): like a search of the wrong month, as it should be. One cell is over: uncleaned pieces with a tone edge inside them passed 2.6 % of absent searches (0.6 % cleaned).
+- **But 5-minute pieces are rarely confident under bursts:** 17 % with the cleanup (0 % without) at clear hum, against 60-100 % for step 4's damage. A 20-minute clip with bursts, cleaned, is right and confident 80 % of the time. So dating by pieces works where the hum is steady but drowned in stretches (tone), and the whole cleaned clip works where it is interrupted by bursts. Part 2 has to handle both.
+- **Whole clips with a non-grid stretch are not safe on their own.** A 20-minute clip with a tone edge inside was confidently wrong (elsewhere) 6-8 % of the time at clear hum; the jump where the tone starts dominates the shape score and fits a jump somewhere else. Pieces that agree (part 2) are the remedy.
+- **The cleanup costs nothing on step 4's damage** at clear hum, helps at 0 dB (20-minute clips right 70 % to 100 % for noise only), and can't see the tone: a smooth tone isn't wild, so it isn't dropped.
+- **It needs its own thresholds** (D42, open). With D27's table, cleaned 20-minute clips with bursts were confident and 2-3 s off 4 % of the time; harmless for dating, but the table wasn't measured for them.
+**Next:** D42 (your call), then part 2.
 
 ---
 

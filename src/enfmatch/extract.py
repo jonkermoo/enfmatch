@@ -16,7 +16,7 @@ sample, so it lines up with the reference by position (D12).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import gcd
 
 import numpy as np
@@ -29,6 +29,11 @@ FILTER_ORDER = 4  # Butterworth order; filtfilt doubles its effect to 8
 PAD_FACTOR = 4  # zero-pad each window to >= 4x its length: bins 4x closer
 CHUNK_FRAMES = 64  # frames per FFT batch, to bound memory
 HARMONICS = (1, 2, 3)  # 50, 100, 150 Hz: the ones phones and mains hum carry
+# Cleanup (D40, off by default): drop readings more than CLEAN_MAX_DEV_HZ from
+# the median of the CLEAN_WINDOW_S seconds around them. Fixed from the
+# 2026-12-03 experiment on the first real clips; not tuned since.
+CLEAN_WINDOW_S = 31
+CLEAN_MAX_DEV_HZ = 0.020
 
 
 @dataclass(frozen=True)
@@ -152,6 +157,58 @@ def extract_enf(
     return Enf(freq=freq, harmonic=harmonic, window_s=window_s, snr_db=snr)
 
 
+def running_median(freq: np.ndarray, window_s: int = CLEAN_WINDOW_S) -> np.ndarray:
+    """Median of the valid readings in the window_s seconds centred on each one.
+
+    Near the ends the window is cut short; missing readings (NaN) are skipped.
+    A second with no valid reading in its window gets NaN.
+    """
+    if window_s % 2 == 0 or window_s < 1:
+        raise ValueError("window_s must be a positive odd number of seconds")
+    f = np.asarray(freq, dtype=np.float64)
+    h = window_s // 2
+    padded = np.pad(f, h, constant_values=np.nan)
+    win = np.lib.stride_tricks.sliding_window_view(padded, window_s)
+    out = np.full(len(f), np.nan)
+    ok = ~np.isnan(win).all(axis=1)
+    out[ok] = np.nanmedian(win[ok], axis=1)
+    return out
+
+
+def clean(
+    enf: Enf,
+    *,
+    window_s: int = CLEAN_WINDOW_S,
+    max_dev_hz: float = CLEAN_MAX_DEV_HZ,
+) -> Enf:
+    """Drop wild readings: those far from the median of their neighbourhood.
+
+    Real recordings have moments where speech, a cough or a knock outweighs
+    the hum inside its band, and the reading for those seconds jumps tens or
+    hundreds of mHz (D40). The grid itself moves a few mHz per second, so in
+    31 s it rarely strays 20 mHz from its own middle value. A median ignores a
+    minority of wild values (the average would be dragged by them), so the
+    median of the 31 s around a reading is a good guess of where the hum
+    really was, and a reading more than 20 mHz from it is set to NaN (missing).
+    If wild readings are the majority of a window, the median is wild too,
+    and this can't help: it keeps the wrong ones and drops the right ones.
+    """
+    med = running_median(enf.freq, window_s)
+    with np.errstate(invalid="ignore"):
+        wild = np.abs(enf.freq - med) > max_dev_hz
+    return replace(
+        enf,
+        freq=np.where(wild, np.nan, enf.freq),
+        snr_db=np.where(wild, np.nan, enf.snr_db),
+    )
+
+
+def wild_share(enf: Enf, **kw) -> float:
+    """Share of the valid readings that clean() would drop."""
+    n = int(enf.valid.sum())
+    return (n - int(clean(enf, **kw).valid.sum())) / n if n else float("nan")
+
+
 def extract_best_harmonic(
     x: np.ndarray,
     fs: int,
@@ -159,6 +216,7 @@ def extract_best_harmonic(
     nominal: float = 50.0,
     harmonics: tuple[int, ...] = HARMONICS,
     window_s: int = WINDOW_S,
+    cleanup: bool = False,
 ) -> Enf:
     """Extract at each harmonic and keep the one whose hum stands out most.
 
@@ -166,7 +224,9 @@ def extract_best_harmonic(
     50 Hz hum while its 100 or 150 Hz multiples survive. Each harmonic moves
     exactly h times as much as the fundamental, and every Enf reports the
     fundamental, so any of them gives the same curve. The choice is the
-    highest median peak SNR over the readings (D26).
+    highest median peak SNR over the readings (D26). With cleanup, wild
+    readings in the chosen harmonic are then dropped (`clean`, D40); off by
+    default, because the confidence thresholds were measured without it.
     """
     x = np.asarray(x, dtype=np.float64)
     x, fs = to_work_rate(x, fs)  # once, not per harmonic
@@ -181,4 +241,4 @@ def extract_best_harmonic(
             best, best_snr = e, s
     if best is None:
         raise ValueError("no harmonic fits below the Nyquist limit")
-    return best
+    return clean(best) if cleanup else best

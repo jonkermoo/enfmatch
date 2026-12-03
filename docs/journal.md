@@ -3,9 +3,9 @@
 The project's running record: where things stand, what happened, what we found, and what I learned. Updated at the end of every working session. Every choice and its reasoning is in [decisions.md](decisions.md).
 
 ## Where things stand
-_Rewritten each session. Last updated 2026-12-03 (first real recordings tested: four YouTube clips; D40 decided: date by stretches)._
+_Rewritten each session. Last updated 2026-12-03 (D40 part 1: realistic synthetic damage, the cleanup, thresholds re-measured)._
 
-> **Nothing needs your call.** D40 decided (option C, 2026-12-03): next session adds realistic damage (bursts of wild readings, stretches of non-grid tone) to the synthetic sweep and re-measures the confidence thresholds; the one after dates clips by the 5-minute pieces that agree.
+> **Your call: D42** (in [decisions.md](decisions.md)): should the command use the cleanup? **Recommended: B**, cleanup on with the thresholds measured for cleaned readings (5 minutes: 0.256), then **C** (also refuse confidence when over half the readings are wild) once a fresh 10-minute run confirms it, since I thought of C after seeing these results.
 >
 > **Your hands, optional:** the fifth clip, Gloucester, stalled at 4 minutes. From the project folder:
 > ```
@@ -15,7 +15,7 @@ _Rewritten each session. Last updated 2026-12-03 (first real recordings tested: 
 >
 > D28: "confident" stays at 1 % false matches per month searched; re-decide with a bigger measurement before the README (step 7).
 
-- **Phase:** Great Britain MVP. **The program works on synthetic recordings and has now met real ones:** on four YouTube live streams the grid hum shows up in 5-to-15-minute stretches, which line up with NESO's log at 12-21 s before YouTube's recorded start; but matching a whole clip at once fails. D40 (decided: C) is the fix.
+- **Phase:** Great Britain MVP. The program works on synthetic recordings; on real ones (four YouTube streams) the grid hum shows up only in stretches, so D40 (C) rebuilds the dating around that. **Part 1 is done:** the synthetic suite now has the damage real recordings showed, and the thresholds are re-measured with it. Part 2 (dating by agreeing pieces) is next.
 - **Done:**
   - Brief, spec, public repo, MIT license. `uv` project (Python 3.12; numpy, pandas, matplotlib, scipy; dev: pytest, ruff). CI runs the check command on every push (D23).
   - Step 1: NESO data, UTC (D7), frozen stretches (D10), tests and lint (D11), one `.npy` per month (D12).
@@ -26,18 +26,20 @@ _Rewritten each session. Last updated 2026-12-03 (first real recordings tested: 
     - Under 2 minutes it doesn't work: 30 s clips are never right, 1 minute rarely.
     - "Confident" lets through about 1 % of searches in a month the clip isn't in, and 92-95 % of the 5-20 minute clips it gets right.
   - Step 5, tools: clips chosen (D30), licence limits (D31), reading any audio/video file (`enfmatch.audio`, D32), searching across months (D33), UK time to UTC, `scripts/grade_clips.py`.
-  - Step 6, built: the `enfmatch` command (D34), claim checking (D35), edit checking by 5-minute segments (D36), and `scripts/demo.py` (D37). On synthetic AAC recordings at the real clips' times: matched to the second, a claim 7 days off contradicted by exactly 7 days, a splice caught with both true start times named. 83 tests.
-  - One 5-minute synthetic clip through the command (2026-12-01): exact second at 10 dB band SNR, "no confident match" at 0 dB.
-  - Step 5, first real clips (2026-12-03): Lincolnshire, Chester, Dunstable and Bristol graded by hand with throwaway scripts (not yet `scripts/grade_clips.py`). Results table below; D40 decided: C.
-  - After step 6: checking the hum's level as well as its shape (D38) measured on the 2,520 clips: small gain at 1-2 minutes, none at 30 s or 5+ minutes, confident wrong answers if set too tight. Decided: kept in the library, off in the command. 84 tests.
-- **Next (D40, option C):** the new synthetic damage and re-measured thresholds (one session), then dating by agreeing pieces and a stricter edit check (one session), then grade the real clips again with `scripts/grade_clips.py` and run the real demo. Step 7 (README, demo video) after that.
+  - Step 6, built: the `enfmatch` command (D34), claim checking (D35), edit checking by 5-minute segments (D36), and `scripts/demo.py` (D37). On synthetic AAC recordings at the real clips' times: matched to the second, a claim 7 days off contradicted by exactly 7 days, a splice caught with both true start times named.
+  - After step 6: checking the hum's level as well as its shape (D38): small gain at 1-2 minutes only. Kept in the library, off in the command.
+  - Step 5, first real clips (2026-12-03): Lincolnshire, Chester, Dunstable and Bristol graded by hand. None dated as a whole; pieces fit at 12-21 s before YouTube's start. D40 decided: C.
+  - **D40 part 1 (2026-12-03):** bursts of wild readings and non-grid tone stretches in the synthetic suite (D41); the median cleanup in the library, off by default; 5,160 clips swept with and without it (`scripts/realistic_report.py`). **5-minute pieces stay near 1 % false matches** with thresholds measured for them (held out: 1.0 % uncleaned, 0.9 % cleaned). The cleanup dates 20-minute clips with bursts (1 % to 80 % at clear hum) but needs its own thresholds (D42). Whole clips with a non-grid stretch starting inside them are confidently wrong 6-8 % of the time: pieces must agree. 101 tests.
+- **Next:** D42 (your call); then D40 part 2: date clips by agreeing pieces, a stricter edit check, `--tolerance`, and the cleanup per D42 (one session). Then grade the real clips again with `scripts/grade_clips.py` and run the real demo. Step 7 (README, demo video) after that.
 - **Open questions:**
-  - Why do only some stretches follow the grid? Chester's strong non-grid tone near 50 Hz is unexplained (low organ notes are a guess).
-  - Does Parliament's broadcast audio carry usable hum at all? Step 4 says a 5+ minute clip needs a median peak SNR of about 18 dB to be reliably right; below 10 dB it never is (Results). If none does, the real demo can't run and that is the result.
+  - Pieces under bursts are rarely confident (17 % cleaned, clear hum) while the whole cleaned clip often is (80 %). How should part 2 combine the two? Probably: whole clip when its pieces don't contradict it, pieces when they do.
+  - Does the guard in D42 C hold on a fresh run? (Devised on this sweep's results.)
+  - Why do cleaned 20-minute clips with bursts sometimes land 2-3 s off (4 % at clear hum)? Harmless for dating, but unexplained.
+  - Why do only some stretches of real audio follow the grid? Chester's strong non-grid tone near 50 Hz is unexplained (low organ notes are a guess). D41's tone model is a guess too.
+  - Does Parliament's broadcast audio carry usable hum at all? Below 10 dB median peak SNR step 4 says a clip is never right. If none does, the real demo can't run and that is the result.
   - Does Parliament's download start exactly at the asked second? The same offset on every clip would say no.
-  - How often does the edit check cry wolf on real, unedited audio (D36)? First look: once in four clips, and only with the cleanup on (Chester). A proper rate needs a sweep (D40 C).
-  - Short clips: the level gate (D38) barely helps; a shorter reading window (more independent readings per clip) is the next lever to measure, if short clips matter.
-  - At 0 dB long clips often land 2-13 s off rather than exactly. Interpolating the score peak, or a longer window, might tighten them (D19 still provisional).
+  - How often does the edit check cry wolf on real, unedited audio (D36)? Part 2's stricter check needs measuring on the new damage.
+  - Short clips: a shorter reading window (more independent readings per clip) is the next lever to measure, if short clips matter.
   - What a NESO value means: an instant or an average (D17). Matters only for sub-second claims.
   - 2014 files: day-first, no offset, probably UK local; unverified, so not ingested.
 
@@ -46,12 +48,49 @@ _Rewritten each session. Last updated 2026-12-03 (first real recordings tested: 
 2. [x] Run an existing tool (Heaton's enf-matching) end to end as a benchmark
 3. [x] Our own extraction + matching
 4. [x] Synthetic tests with realistic degradation; accuracy charts
-5. [ ] Real UK clips with known times, graded (four YouTube clips tested 2026-12-03: hum in stretches; D40 C to build, then grade again)
+5. [ ] Real UK clips with known times, graded (four YouTube clips tested 2026-12-03: hum in stretches; D40 C part 1 done, part 2 next, then grade again)
 6. [ ] Demo: one real clip matched, a wrong date rejected, a splice caught (built and run on synthetic recordings; the real run waits on D40)
 7. [ ] README + demo video
 
 ## Log
 Newest first. Each entry: goal, what happened, wins, losses and mistakes, and which decisions were made (full reasoning in [decisions.md](decisions.md)).
+
+### 2026-12-03: Realistic damage and the cleanup, measured (D40 part 1)
+**Goal:** D40 option C, part 1. The real clips had two kinds of damage step 4 never tested: bursts of wild readings, and stretches where a tone near 50 Hz that isn't the grid drowns the hum. Add both to the synthetic suite, add the cleanup (D40's median filter) as a library option, re-run the sweep with and without it, re-measure the confidence thresholds, and say whether 5-minute pieces can stay near 1 % false matches.
+
+**What was built**
+1. **Bursts (`degrade.add_bursts`, D41):** speech-like noise phrases of 0.3-3 s, 10-30 dB above the hum in its 1 Hz band, covering 5-30 % of the time. That gives 10-50 % wild readings (median 24 %), typically 135 mHz off: the real clips had 11-48 %.
+2. **Non-grid tone (`degrade.add_tone`, `tone_pieces`, `tone_part`, D41):** in some 5-minute pieces, a tone 6-12 dB above the hum, centred in 49.9-50.1 Hz, wandering about 10 mHz on its own, with harmonics so the picker can't escape it. Added to the audio before noise and codec, so the damage reaches the readings the way real damage does.
+3. **The cleanup (`extract.clean`, `extract_best_harmonic(..., cleanup=True)`, off by default):** drop readings more than 20 mHz from the median of the 31 s around them. Settings as fixed on 2026-12-03, not tuned.
+4. **The sweep:** every clip is now searched twice, as extracted and cleaned, against the same months. Main run: 10 conditions x 6 band SNRs x 6 lengths x 10 = 3,600 clips, 36,000 searches, 36 minutes. Held out: 1,080 more clips of the three new conditions at 5 and 20 minutes, and 480 clips of "partial tone" (a tone edge inside the clip). `scripts/realistic_report.py` prints everything below. Searching now uses all 20 ingested months (step 4 had 16), so the old conditions' numbers differ slightly from step 4's.
+5. **Tests:** 15 new (101 in all): the cleanup drops wild readings and keeps good ones, its window is centred, it skips gaps and is off by default; bursts make 10-50 % wild readings tens of mHz off; the cleanup rescues a burst clip; the tone takes over its stretch and nothing else, at every harmonic; tone pieces are chosen as described.
+
+**What was found** (tables in Results)
+- **5-minute pieces can stay near 1 % false matches, with thresholds measured for them.** Pooled over all conditions: on held-out clips, 1.0 % (uncleaned) and 0.9 % (cleaned) of searches in a month the clip isn't in passed; confident answers more than 30 s off were 0.4 % and 0.9 %. A piece drowned entirely by the tone (no grid hum to find) was confident 1.0 % / 0 % of the time, as a wrong-month search should be. One cell is over: uncleaned pieces with a tone edge inside passed 2.6 % of absent searches (cleaned: 0.6 %).
+- **The cleanup needs its own thresholds.** Fewer, smoother readings make lucky fits score higher: 5 minutes needs 0.256 cleaned against 0.175 uncleaned (D27 has 0.193). With them, step 4's damage is dated about as often (within one clip in 30), and 20-minute clips with bursts go from right and confident 1 % to 80 % (clear hum). D42, your call.
+- **Pieces under bursts are rarely confident:** 0 % uncleaned, 17 % cleaned at clear hum. Bursts break every piece a little, so a piece has too few good readings; the whole cleaned clip has enough. Tone stretches are the opposite: pieces without the tone are dated (60 % of 5-minute tone clips, about the half not drowned), whole clips almost never (5 %).
+- **Whole clips with a tone edge inside are dangerous:** confidently wrong (elsewhere in the month) 7.5 % uncleaned, 5.8 % cleaned at clear hum. The step where the readings jump from grid to tone dominates the shape score and fits some other jump in the month. That's the strongest argument for part 2: a whole-clip answer must be backed by agreeing pieces.
+- **The cleanup can't see the tone:** a smooth tone isn't wild, so it drops none of it (0 % dropped, though 40 % of readings are off the grid).
+- **Re-measured thresholds don't need the new damage to rise:** thresholds from step 4's damage only, and from all ten conditions, agree within sampling noise (0.208 vs 0.175 at 5 minutes uncleaned; 0.256 vs 0.256 cleaned). The new damage makes right answers rarer, not wrong ones look better, except the tone edge above.
+
+**Wins**
+- A clear answer to D40's open risk: 5-minute pieces can be held near 1 %. Part 2 can go ahead as planned.
+- The cleanup is measured, not assumed: a big gain on bursts, no loss elsewhere, and the price (higher thresholds) known before it reaches the command.
+- Looking at the confident wrong answers one by one found the real danger (a tone edge inside a clip), which the averages hid, and that most "wrong" 20-minute answers were the right place 2-3 s off.
+- Every sabotage check failed the tests as it should (below).
+
+**Losses and mistakes**
+- **The first full run crashed after about 25 minutes and saved nothing.** A clip fell in a 3.1-hour hole in NESO's September 2026 log (a month ingested after step 4), and one failed clip stopped the whole run. Fixed: clips are redrawn until 80 % of their seconds are logged, and a clip that still fails becomes a row saying why.
+- **I ran the sabotage checks while the sweep was starting,** on the same source files. Its workers might have loaded sabotaged code, so I stopped it and restarted (a few minutes lost). Sabotage only when nothing else is running from the folder.
+- **My tone model was too kind at first:** tone stretches lined up with the 5-minute pieces, so no test piece was half tone. Real stretches won't line up. Caught by reading the wrong answers; patched with "partial tone", run apart and not used to set thresholds.
+- **The guard in D42 C was thought of after seeing these results,** so its measured gain is flattering until a fresh run confirms it.
+- The two new models are guesses matched to one statistic of four real clips (the share of wild readings); the tone's range and wander are not measured from real audio.
+- 35 searches failed: cleaned 30 s and 1 minute clips left with under 2 readings. Harmless (those lengths are never confident), but recorded.
+- Cleaned 20-minute burst clips sometimes land 2-3 s off (4 % at clear hum), confidently. Not explained.
+
+**Sabotage checks (D24):** the cleanup using the mean instead of the median failed 2 tests; a trailing window (lagging 15 s) failed 3; the cleanup on by default failed 3; the burst level's sign flipped (bursts quieter than the hum) failed 3; the tone's level sign flipped failed 2; the tone placed at the clip's start instead of its stretch failed 1; the tone without harmonics failed 2; the partial tone covering the whole clip failed its test. All restored.
+
+**Choices made:** D41 (the new damage model, provisional). D42 opened: whether the command uses the cleanup, and with which thresholds (your call; recommended B, then C after a fresh run). D40's record updated.
 
 ### 2026-12-03: The first real recordings (step 5, part 2)
 **Goal:** you downloaded four of the five YouTube live streams (D39); Gloucester stalled. Test each with the command, and find out why it fails where it does.
@@ -463,6 +502,42 @@ December 2020 frozen stretches ≥ 30 s (UTC): 8 Dec 13:16:10 (516 s), 14 Dec 10
 
 Measured lag of his extracted curve behind the truth: 5.30-5.65 s. Error inside the curve after removing lag and offset: 1.5-3.0 mHz RMS; the 8 readings at each end: 2-40 mHz. Run time 3-8 s per clip for a one-day search. Missing-values test: with the 38 s freeze as NaN, 639 positions scored NaN and his top pick was unchanged.
 
+### Realistic damage and the cleanup (D40 part 1, D41, 2026-12-03, `uv run scripts/realistic_report.py`)
+3,600 clips (10 conditions x 6 band SNRs x 6 lengths x 10), each searched as extracted ("raw") and cleaned (readings over 20 mHz from their 31 s median dropped), over its month, its day and 3 absent months; plus 1,080 held-out clips of the new damage and 480 of "partial tone" (5 and 20 minutes). 20 ingested months. Main run 2,131 s, held-out runs 586 s and 252 s, 14 processes.
+
+Wild readings (clear hum, band SNR +10 to +30 dB; 10th / 50th / 90th percentile): bursts 6 / 24 / 46 %; bursts + tone 0 / 17 / 37 %; step 4's conditions 0 / 0 / under 1 % (phone chain up to 17 %). Real clips: 11-48 %. The tone isn't "wild" (0 % dropped) though 40 % of its readings are off the grid.
+
+Thresholds (99th percentile of the absent Fisher-z margin; set on all 10 conditions; even and odd clips agree within ±0.03):
+| Clip length | 30 s | 1 min | 2 min | 5 min | 10 min | 20 min |
+|---|---|---|---|---|---|---|
+| D27 (today, step 4) | never | never | 0.246 | 0.193 | 0.196 | 0.189 |
+| Raw, re-measured | 0.598 | 0.290 | 0.243 | 0.175 | 0.164 | 0.149 |
+| Cleaned | 0.684 | 0.437 | 0.370 | 0.256 | 0.194 | 0.173 |
+
+Right (±1 s) and confident with these thresholds, clear hum (% of clips), raw / cleaned:
+| Condition | 5-minute pieces | 20-minute whole clips |
+|---|---|---|
+| Step 4's 6 single damages | 93-100 / 93-100 | 100 / 100 |
+| Phone (all) | 67 / 83 | 67 / 97 |
+| Bursts | 0 / 17 | 1 / 80 |
+| Non-grid tone | 60 / 60 | 5 / 5 |
+| Bursts + tone | 0 / 7 | 0 / 2 |
+| Partial tone (held out) | 1 / 1 | 7 / 7 |
+
+Confident and elsewhere (more than 30 s off), clear hum (%), raw / cleaned: step 4's 7 conditions 0 / 0 everywhere; bursts 0.8 / 0.8 (5 min), 0 / 0 (20 min); non-grid tone 0 / 0, 3.3 / 1.7; bursts + tone 1.7 / 0.8, 0 / 0.8; **partial tone 0.8 / 0, 7.5 / 5.8**.
+
+All conditions and band SNRs pooled (%; 1,380 clips per column):
+| | 5 min raw | 5 min cleaned | 20 min raw | 20 min cleaned |
+|---|---|---|---|---|
+| Absent passing, held out (even sets, odd tested) | 1.0 | 0.9 | 0.6 | 0.4 |
+| Absent passing, all runs | 1.2 | 0.9 | 1.3 | 1.3 |
+| Right and confident | 20.7 | 23.3 | 17.5 | 29.2 |
+| Confident, right place 2-30 s off | 0.2 | 0.1 | 0.4 | 1.2 |
+| Confident and elsewhere | 0.4 | 0.9 | 1.0 | 1.1 |
+| Same, with D42 C's guard (over half wild: not confident) | 0.4 | 0.3 | 1.0 | 1.0 |
+
+A 5-minute piece drowned whole by the tone (400 clips): confident 1.0 % raw, 0 % cleaned (every one wrong). Held-out absent searches per new condition with the re-measured thresholds: 0-3.3 % at 5 minutes and 0-3.7 % at 20 minutes (cells of 90-540 searches; highest: non-grid tone at 20 minutes in the held-out run, 3.7 % raw, 2.0 % cleaned); partial tone at 5 minutes 2.6 % raw, 0.6 % cleaned. Accuracy at 0 dB (right ±1 s, 20 minutes, raw / cleaned): noise only 70 / 100 %, AAC 80 / 90 %, Opus 30 / 90 %.
+
 ### Hum level as well as shape (D38, 2026-11-28, `uv run scripts/level_report.py`)
 Same 2,520 clips as step 4, month search; gate = the clip's average frequency within ±tol of the grid's over the same seconds. Thresholds re-measured per gate (1 % of absent searches; held out 0.5-2.7 %).
 | Share of all clips (%) | 30 s | 1 min | 2 min | 5 min | 10 min | 20 min |
@@ -582,6 +657,11 @@ Error RMS against the truth as a 16 s window would see it: 0.39-0.43 mHz (4 rand
 ## What I've learned
 _Concepts in my own words, added as they come up._
 
+- **A model can be kind by accident:** my tone stretches lined up with the 5-minute pieces I then tested, so no test piece was half tone; real stretches won't line up. Reading the wrong answers one by one, not just the averages, is what showed it.
+- **Cleaning changes what "lucky" looks like:** dropping wild readings leaves fewer, smoother ones, and a smooth curve fits some stretch of a month better by luck. So any cleanup needs its thresholds measured after it, not borrowed from before.
+- **A median filter only removes what is rare and sudden:** a wild reading among good neighbours goes; a steady wrong tone, smooth and in the majority, stays. It's a cure for bursts, not for a non-grid tone.
+- **A step can dominate a correlation:** when a curve jumps (grid to tone), Pearson's r mostly measures how well the jump lines up, and any jump of the right size fits. Splitting into pieces keeps each piece on one side of the jump.
+- **Held-out data:** numbers tested on clips not used to set them; any rule thought of after looking at results needs a fresh run before it counts.
 - **Median filter:** replace each reading's neighbourhood by its middle value. Unlike an average, a few wild readings barely move it, so a reading far from its local median is probably wild and can be dropped.
 - **Non-stationary signal:** one whose character changes over time. Real hum comes and goes (or is drowned by other sound near 50 Hz), so a test that treats the whole clip as one thing can fail where its parts succeed.
 - **Independent confirmation:** two separate pieces of a clip landing on the same start time is much stronger evidence than one piece alone, as long as the pieces don't overlap.

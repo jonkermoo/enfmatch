@@ -30,6 +30,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # after matplotlib.use(): backend must be chosen first
 
 ROOT = Path(__file__).resolve().parent.parent
+NEW_CONDITIONS = (
+    "bursts",
+    "non-grid tone",
+    "bursts + tone",
+    "partial tone",
+)  # D41
 FIG = ROOT / "docs" / "figures"
 REF = ROOT / "data" / "reference" / "uk"
 
@@ -74,6 +80,10 @@ def main() -> None:
         else ROOT / "out" / "step4" / "results.csv"
     )
     d = pd.read_csv(path)
+    # Later sweeps add cleaned rows and the D41 conditions; this report is
+    # about step 4's damage, as extracted.
+    if "cleanup" in d:
+        d = d[(d.cleanup == 0) & ~d.condition.isin(NEW_CONDITIONS)]
     d = d[d["r_best"].notna()].copy()
     d["right"] = d["error_s"].abs() <= 1
     d["near"] = d["error_s"].abs() <= 30  # found the right place, not the exact second
