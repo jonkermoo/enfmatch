@@ -3,9 +3,9 @@
 The project's running record: where things stand, what happened, what we found, and what I learned. Updated at the end of every working session. Every choice and its reasoning is in [decisions.md](decisions.md).
 
 ## Where things stand
-_Rewritten each session. Last updated 2026-12-03 (first real recordings tested: four YouTube clips; D40 open)._
+_Rewritten each session. Last updated 2026-12-03 (first real recordings tested: four YouTube clips; D40 decided: date by stretches)._
 
-> **Your call: D40** ([decisions.md](decisions.md)). Real recordings carry grid hum only in stretches, so the program, as built, dated none of the four clips as a whole (and gave no confident wrong answer). **Recommended: C:** add realistic damage (bursts of wild readings, stretches of non-grid tone) to the synthetic sweep, re-measure the thresholds, then date clips by the 5-minute pieces that agree. Alternatives: leave it (A), add only the median-filter cleanup (B), or tune on the real clips (D, not recommended).
+> **Nothing needs your call.** D40 decided (option C, 2026-12-03): next session adds realistic damage (bursts of wild readings, stretches of non-grid tone) to the synthetic sweep and re-measures the confidence thresholds; the one after dates clips by the 5-minute pieces that agree.
 >
 > **Your hands, optional:** the fifth clip, Gloucester, stalled at 4 minutes. From the project folder:
 > ```
@@ -15,7 +15,7 @@ _Rewritten each session. Last updated 2026-12-03 (first real recordings tested: 
 >
 > D28: "confident" stays at 1 % false matches per month searched; re-decide with a bigger measurement before the README (step 7).
 
-- **Phase:** Great Britain MVP. **The program works on synthetic recordings and has now met real ones:** on four YouTube live streams the grid hum shows up in 5-to-15-minute stretches, which line up with NESO's log at 12-21 s before YouTube's recorded start; but matching a whole clip at once fails (D40).
+- **Phase:** Great Britain MVP. **The program works on synthetic recordings and has now met real ones:** on four YouTube live streams the grid hum shows up in 5-to-15-minute stretches, which line up with NESO's log at 12-21 s before YouTube's recorded start; but matching a whole clip at once fails. D40 (decided: C) is the fix.
 - **Done:**
   - Brief, spec, public repo, MIT license. `uv` project (Python 3.12; numpy, pandas, matplotlib, scipy; dev: pytest, ruff). CI runs the check command on every push (D23).
   - Step 1: NESO data, UTC (D7), frozen stretches (D10), tests and lint (D11), one `.npy` per month (D12).
@@ -28,9 +28,9 @@ _Rewritten each session. Last updated 2026-12-03 (first real recordings tested: 
   - Step 5, tools: clips chosen (D30), licence limits (D31), reading any audio/video file (`enfmatch.audio`, D32), searching across months (D33), UK time to UTC, `scripts/grade_clips.py`.
   - Step 6, built: the `enfmatch` command (D34), claim checking (D35), edit checking by 5-minute segments (D36), and `scripts/demo.py` (D37). On synthetic AAC recordings at the real clips' times: matched to the second, a claim 7 days off contradicted by exactly 7 days, a splice caught with both true start times named. 83 tests.
   - One 5-minute synthetic clip through the command (2026-12-01): exact second at 10 dB band SNR, "no confident match" at 0 dB.
-  - Step 5, first real clips (2026-12-03): Lincolnshire, Chester, Dunstable and Bristol graded by hand with throwaway scripts (not yet `scripts/grade_clips.py`). Results table below; D40 open.
+  - Step 5, first real clips (2026-12-03): Lincolnshire, Chester, Dunstable and Bristol graded by hand with throwaway scripts (not yet `scripts/grade_clips.py`). Results table below; D40 decided: C.
   - After step 6: checking the hum's level as well as its shape (D38) measured on the 2,520 clips: small gain at 1-2 minutes, none at 30 s or 5+ minutes, confident wrong answers if set too tight. Decided: kept in the library, off in the command. 84 tests.
-- **Next:** your call on D40. If C: the new synthetic damage and re-measured thresholds (one session), then dating by agreeing pieces and a stricter edit check (one session), then grade the real clips again with `scripts/grade_clips.py` and run the real demo. Step 7 (README, demo video) after that.
+- **Next (D40, option C):** the new synthetic damage and re-measured thresholds (one session), then dating by agreeing pieces and a stricter edit check (one session), then grade the real clips again with `scripts/grade_clips.py` and run the real demo. Step 7 (README, demo video) after that.
 - **Open questions:**
   - Why do only some stretches follow the grid? Chester's strong non-grid tone near 50 Hz is unexplained (low organ notes are a guess).
   - Does Parliament's broadcast audio carry usable hum at all? Step 4 says a 5+ minute clip needs a median peak SNR of about 18 dB to be reliably right; below 10 dB it never is (Results). If none does, the real demo can't run and that is the result.
@@ -46,7 +46,7 @@ _Rewritten each session. Last updated 2026-12-03 (first real recordings tested: 
 2. [x] Run an existing tool (Heaton's enf-matching) end to end as a benchmark
 3. [x] Our own extraction + matching
 4. [x] Synthetic tests with realistic degradation; accuracy charts
-5. [ ] Real UK clips with known times, graded (four YouTube clips tested 2026-12-03: hum in stretches, D40 open)
+5. [ ] Real UK clips with known times, graded (four YouTube clips tested 2026-12-03: hum in stretches; D40 C to build, then grade again)
 6. [ ] Demo: one real clip matched, a wrong date rejected, a splice caught (built and run on synthetic recordings; the real run waits on D40)
 7. [ ] README + demo video
 
@@ -77,7 +77,7 @@ Newest first. Each entry: goal, what happened, wins, losses and mistakes, and wh
 - The grading was done with throwaway scripts, not `scripts/grade_clips.py`; the formal run waits on D40.
 - The command prints "nan s" for a .webm file's duration (display only).
 
-**Choices made:** none decided. D40 opened (recommended: C).
+**Choices made:** D40 opened, then decided by you: C (date by stretches, re-measured on realistic synthetic damage).
 
 ### 2026-12-01: One 5-minute test through the command (while the real clips wait)
 **Goal:** you asked for one test on a 5-minute clip. No real clips are downloaded yet, so I built one: 5 minutes of hum following NESO's log from 24 Sep 2026 21:13:37 UK, noise added, saved once as AAC (64 kbit/s), the same recipe as the step 6 demo. Then I ran the installed `enfmatch` command on the file, giving it only the month (and, in two runs, a claim). The throwaway build script is not committed.

@@ -10,7 +10,13 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-### D40. Real recordings carry grid hum only in stretches: how should the program date them? (open; your call)
+Nothing right now.
+
+---
+
+## Decided 2026-12-03
+
+### D40. Real recordings carry grid hum only in stretches: how should the program date them? (decided by the owner, 2026-12-03: option C)
 **What the first four real clips showed (2026-12-03, details in the journal's Results):**
 - **The grid hum is there, but only in stretches.** In three of the four YouTube clips, some 5-minute pieces fit NESO's log closely (r 0.84-0.98) at the same offset, and others don't fit anywhere nearby. Chester has the strongest hum (23.7 dB) yet only one of its four pieces follows the grid; the rest is something else near 50 Hz (a guess: low organ notes; the organ's bottom G is about 49 Hz). Matching the whole clip at once mixes the two, and the score sinks.
 - **Many readings are wild.** 11-48 % of the 1-second readings jump far from their neighbours (speech or music swamping the hum for a moment). Step 4's synthetic damage was steady noise, so it never produced this.
@@ -34,12 +40,13 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
   Cost: probably two sessions, plus a sweep of about 25 minutes. Risk: the sweep may show the agreement rule can't keep false matches near 1 % at 5-minute pieces, which would push toward longer pieces and fewer datable clips.
 - **D. Like C, but skip the new synthetic damage** and tune on the four real clips. Faster, but four clips can't measure a 1 % false-match rate, and tuning on the clips you then grade flatters the result.
 
-**Recommendation: C.** It goes after the cause we saw (hum in stretches), and keeps the tool's main promise (no confident wrong answers) measured rather than hoped for.
+**Decided: C** (recommended, and your call). It goes after the cause we saw (hum in stretches), and keeps the tool's main promise (no confident wrong answers) measured rather than hoped for.
 **Small changes, whichever option:**
 - A claim tolerance option (`--tolerance`, default 2 s) and 60 s for grading YouTube clips, since their recorded start is only good to about half a minute.
 - The command shows "nan s" as the duration of .webm files: a display bug, to fix.
 
 **Would change if:** the Gloucester clip or the Parliament clips match as whole clips without help (then stretches matter less than they seem); or the sweep in C shows the agreement rule can't stay near 1 % (then A, with the README saying so).
+**Plan:** session 1, the new synthetic damage and re-measured thresholds (with and without the cleanup); session 2, dating by agreeing pieces, the stricter edit check and `--tolerance`; then grade the real clips again with `scripts/grade_clips.py`.
 
 ---
 
