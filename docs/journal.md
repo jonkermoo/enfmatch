@@ -3,9 +3,9 @@
 The project's running record: where things stand, what happened, what we found, and what I learned. Updated at the end of every working session. Every choice and its reasoning is in [decisions.md](decisions.md).
 
 ## Where things stand
-_Rewritten each session. Last updated 2026-12-04 (D42 decided: B, then C if confirmed)._
+_Rewritten each session. Last updated 2026-12-04 (D43: the stopping point is fixed)._
 
-> **Nothing needs your call.** D42 decided (B, then C if a fresh run confirms it): part 2 turns the cleanup on with its own thresholds.
+> **Nothing needs your call.** D43 sets the finish line: D40 part 2, grade the real clips again, an honest write-up, and an issue for Heaton. Then stop, and decide separately whether to build the US logger. D42 decided (B, then C if a fresh run confirms it): part 2 turns the cleanup on with its own thresholds.
 >
 > **Your hands, optional:** the fifth clip, Gloucester, stalled at 4 minutes. From the project folder:
 > ```
@@ -30,7 +30,8 @@ _Rewritten each session. Last updated 2026-12-04 (D42 decided: B, then C if conf
   - After step 6: checking the hum's level as well as its shape (D38): small gain at 1-2 minutes only. Kept in the library, off in the command.
   - Step 5, first real clips (2026-12-03): Lincolnshire, Chester, Dunstable and Bristol graded by hand. None dated as a whole; pieces fit at 12-21 s before YouTube's start. D40 decided: C.
   - **D40 part 1 (2026-12-03):** bursts of wild readings and non-grid tone stretches in the synthetic suite (D41); the median cleanup in the library, off by default; 5,160 clips swept with and without it (`scripts/realistic_report.py`). **5-minute pieces stay near 1 % false matches** with thresholds measured for them (held out: 1.0 % uncleaned, 0.9 % cleaned). The cleanup dates 20-minute clips with bursts (1 % to 80 % at clear hum) but needs its own thresholds (D42). Whole clips with a non-grid stretch starting inside them are confidently wrong 6-8 % of the time: pieces must agree. 101 tests.
-- **Next:** D40 part 2 (one session): date clips by agreeing pieces, a stricter edit check, `--tolerance`, the cleanup on with cleaned-reading thresholds (D42 B), and the over-half-wild guard behind a switch, decided by a fresh run (D42 C). Then grade the real clips again with `scripts/grade_clips.py` and run the real demo. Step 7 (README, demo video) after that.
+- **Stopping point (D43):** the four steps below, then the project is done. Short-clip work, more clip sources and the demo video are out of scope.
+- **Next:** D40 part 2 (one session): date clips by agreeing pieces, a stricter edit check, `--tolerance`, the cleanup on with cleaned-reading thresholds (D42 B), and the over-half-wild guard behind a switch, decided by a fresh run (D42 C). Then grade the real clips again with `scripts/grade_clips.py` and run the real demo. Then step 7: the README write-up ("how well does grid-hum dating work on real YouTube audio?"), and the Heaton issue.
 - **Open questions:**
   - Pieces under bursts are rarely confident (17 % cleaned, clear hum) while the whole cleaned clip often is (80 %). How should part 2 combine the two? Probably: whole clip when its pieces don't contradict it, pieces when they do.
   - Does the guard in D42 C hold on a fresh run? (Devised on this sweep's results; part 2 runs it.)
@@ -50,10 +51,16 @@ _Rewritten each session. Last updated 2026-12-04 (D42 decided: B, then C if conf
 4. [x] Synthetic tests with realistic degradation; accuracy charts
 5. [ ] Real UK clips with known times, graded (four YouTube clips tested 2026-12-03: hum in stretches; D40 C part 1 done, part 2 next, then grade again)
 6. [ ] Demo: one real clip matched, a wrong date rejected, a splice caught (built and run on synthetic recordings; the real run waits on D40)
-7. [ ] README + demo video
+7. [ ] README write-up + issue to Heaton's repo (demo video optional, D43)
 
 ## Log
 Newest first. Each entry: goal, what happened, wins, losses and mistakes, and which decisions were made (full reasoning in [decisions.md](decisions.md)).
+
+### 2026-12-04: The stopping point (D43)
+**Goal:** decide whether the project is still worth doing next to other portfolio projects, and where it ends.
+**What was weighed:** the idea isn't new (ENF dating is an established forensic method) and the real-clip result may be "it rarely works on YouTube audio". What makes it worth finishing: the measured 5-6 s bias in Heaton's tool, confidence thresholds set from measured false-match rates, sabotage-checked tests, and an honest account of real data. Those only count once written up.
+**Decided (owner):** D43. Four finishing steps (D40 part 2, re-grade, write-up, Heaton issue), then stop. The US logger is a separate decision afterwards.
+**Losses and mistakes:** the project ran past its 1-day estimate without a fixed end. It should have had a stopping point from the start.
 
 ### 2026-12-04: D42 decided
 **Goal:** the owner's call on whether the command uses the cleanup.
@@ -659,6 +666,7 @@ Error RMS against the truth as a 16 s window would see it: 0.39-0.43 mHz (4 rand
 2014-06 refused (day-first, no offset, time zone unverified). Ingest takes about 2 s a month.
 
 ## What I've learned
+- **Sunk cost:** continuing a project because of what's already spent rather than what the next step is worth. The cure is a finish line set in advance (D43).
 _Concepts in my own words, added as they come up._
 
 - **A model can be kind by accident:** my tone stretches lined up with the 5-minute pieces I then tested, so no test piece was half tone; real stretches won't line up. Reading the wrong answers one by one, not just the averages, is what showed it.

@@ -16,6 +16,18 @@ Nothing open.
 
 ## Decided 2026-12-04
 
+### D43. Where the Great Britain project stops (decided by the owner, 2026-12-04)
+**Why now:** the project is past its 1-day estimate, and the first real clips showed grid dating is much weaker on YouTube audio than on synthetic clips. Without a finish line, "one more improvement" can go on forever (**sunk-cost** continuation: carrying on because of what's already spent, not because of what the next step is worth).
+**Options weighed:** (A) keep improving with no fixed end; (B) stop now and write up what exists; (C) a fixed list of four finishing steps, then stop and decide the next project on its merits (chosen).
+**Decided: C.** The Great Britain project is finished when these four are done, in order:
+1. **D40 part 2:** dating by agreeing pieces, the stricter edit check, `--tolerance`, the cleanup on with D42 B's thresholds, the D42 C guard decided by a fresh run.
+2. **Grade the real clips again** with `scripts/grade_clips.py`, and run the real demo if any clip supports it.
+3. **An honest write-up** (step 7, README): framed as "how well does grid-hum dating work on real YouTube audio?", with the measured numbers, including where it fails. A negative result written up clearly still counts.
+4. **Report the 5-6 s timing bias to Heaton's enf-matching** as an issue: his causal filter makes GB answers early (D14-D16). We measured it, so it's worth reporting back.
+**Not in scope after this:** short-clip work (a shorter reading window), more clip sources, Parliament clips (still optional, only if they arrive before step 2), the demo video (optional).
+**What comes after:** a separate decision, made fresh: stop here, or start the US grid logger (Phase 3, the novel part: open US frequency data has been closed since 2018). Judged on its own value, not on what this project cost.
+**Would change if:** part 2 shows the real clips can't be dated at all. Then step 2 is just "record that result", and the write-up leads with it.
+
 ### D42. Should the command use the cleanup, and with which thresholds? (decided by the owner, 2026-12-04: B, then C if a fresh run confirms it)
 **What part 1 of D40 measured (2026-12-03, details in D40 and the journal's Results):** with the cleanup, readings are fewer and smoother, so a lucky fit in a month the clip isn't in scores higher. The thresholds that keep false matches at 1 % are therefore higher for cleaned readings (5 minutes: 0.256 against 0.175 uncleaned; today's table, D27, has 0.193). With its own thresholds, the cleanup keeps false matches near 1 % and turns 20-minute clips with bursts from almost never dated (1 %) to mostly dated (80 %, clear hum).
 **Options:**

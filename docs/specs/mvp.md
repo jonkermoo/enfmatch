@@ -34,6 +34,9 @@ One real known-time clip (Downing Street rehearsal, 22 Dec 2020, if the hum is t
 - Confidence threshold set from measured false-positive rates on that suite.
 - At least 3 real UK clips with known times, graded.
 
+## Stopping point (D43, decided 2026-12-04)
+The Great Britain project is done after: (1) D40 part 2, (2) the real clips graded again, plus the real demo if a clip supports it, (3) an honest README write-up with measured accuracy, including the failures, (4) an issue reporting the 5-6 s bias to Heaton's enf-matching. Nothing else gets added. The US logger (Phase 3) is a separate decision, made afterwards.
+
 ## Timeline
 The owner estimates about 1 day of focused work. Realistic split: the code is roughly 1 day; the evidence (running the synthetic suite, finding and grading real clips, demo video, README) and learning the DSP will take longer. Plan in sessions, not a deadline.
 
