@@ -4,6 +4,11 @@ Usage:
     uv run scripts/agreement_sweep.py [--per-cell 10] [--quick] [--out out/agreement]
     uv run scripts/agreement_report.py out/agreement/results.csv
 
+The second guard test (D46, part b), fixed and committed before it ran:
+    uv run scripts/agreement_sweep.py --per-cell 20 --salt "D46b|" \
+        --lengths 120,300,1200 --out out/guard-b
+    uv run scripts/agreement_report.py out/guard-b/results.csv --guard-test
+
 Clips are built exactly as in `degradation_sweep.py` (D25, D41), but with new
 seeds (salt "D46|"): none of them was seen when the guard (D42 C) was devised
 or when the dating rule (D44) was chosen. Every clip is cleaned (the command's
@@ -59,9 +64,19 @@ def _tone_share(tone, a: int, b: int) -> float:
     return sum(max(0, min(b, y) - max(a, x)) for x, y in tone) / (b - a)
 
 
-def _one_clip(task: tuple[str, int, int, int]) -> list[dict]:
+def one_clip_salted(task: tuple[str, int, int, int, str]) -> list[dict]:
+    *t, salt = task
+    try:
+        return _one_clip(tuple(t), salt)
+    except Exception as e:  # noqa: BLE001 (record it, carry on)
+        cond, snr, length, rep = t
+        return [{"condition": cond, "snr_db": snr, "length_s": length, "rep": rep,
+                 "search": "clip", "failed": f"{type(e).__name__}: {e}"}]  # fmt: skip
+
+
+def _one_clip(task: tuple[str, int, int, int], salt: str = SALT) -> list[dict]:
     cond, snr, length, rep = task
-    raw, info, tone, rng = make_clip(cond, snr, length, rep, salt=SALT)
+    raw, info, tone, rng = make_clip(cond, snr, length, rep, salt=salt)
     rd = Readings.of(raw, cleanup=True)
     ms = months()
     names = sorted(ms)
@@ -108,6 +123,8 @@ def main() -> None:
     p.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 4))
     p.add_argument("--quick", action="store_true", help="a few clips, to try it")
     p.add_argument("--out", type=Path, default=OUT)
+    p.add_argument("--salt", default=SALT, help="seed salt: a new one, new clips")
+    p.add_argument("--lengths", help="comma-separated clip lengths (s)")
     a = p.parse_args()
     if not dg.have_ffmpeg():
         raise SystemExit("ffmpeg is needed for the codec conditions")
@@ -115,13 +132,14 @@ def main() -> None:
     if a.quick:
         conds, snrs, n = ["noise only", "partial tone"], [20], 2
     assert set(conds) <= set(CONDITIONS)
-    tasks = list(itertools.product(conds, snrs, LENGTHS, range(n)))
+    lengths = [int(v) for v in a.lengths.split(",")] if a.lengths else LENGTHS
+    tasks = [(*t, a.salt) for t in itertools.product(conds, snrs, lengths, range(n))]
     tasks.sort(key=lambda t: -t[2])
     a.out.mkdir(parents=True, exist_ok=True)
     t0 = time.perf_counter()
     rows: list[dict] = []
     with ProcessPoolExecutor(a.workers) as ex:
-        for i, r in enumerate(ex.map(one_clip, tasks, chunksize=2), 1):
+        for i, r in enumerate(ex.map(one_clip_salted, tasks, chunksize=2), 1):
             rows.extend(r)
             if i % 100 == 0:
                 print(f"{i}/{len(tasks)} clips, {time.perf_counter() - t0:.0f} s")

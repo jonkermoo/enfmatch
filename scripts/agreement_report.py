@@ -10,6 +10,8 @@ Usage:
 3. The edit check on these unedited clips: "edited" as first built (D36) and
    with the stricter rule (D45).
 4. The guard's verdict by the criteria fixed before the run (D46).
+With --guard-test: only the second guard test (D46 part b), applied exactly
+as written in D46 before that run.
 """
 
 from __future__ import annotations
@@ -127,11 +129,70 @@ def table20(d: pd.DataFrame) -> dict:
     }
 
 
-def main() -> None:
-    path = (
-        Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "out/agreement/results.csv"
+# D46 part b, fixed before its run (see decisions.md). Percentage points.
+B_MIN_FALL_WRONG = 0.20  # 5-minute placements: wrong-but-confident must fall this much
+B_MAX_FALL_RIGHT = 0.10  # right-and-confident may fall at most this much (5 and 2 min)
+
+
+def five_minute(g: pd.DataFrame) -> pd.DataFrame:
+    """5-minute clips (whole) and 5-minute pieces of 20-minute clips."""
+    return g[
+        ((g.length_s == 300) & (g["item"] == "whole"))
+        | ((g.length_s == 1200) & (g["item"] != "whole"))
+    ]
+
+
+def guard_test(df: pd.DataFrame) -> bool:
+    """D46 part b: does the guard help 5-minute clips and pieces, at no cost?"""
+    mon = df[df.search == "month"]
+    five = five_minute(mon)
+    two = mon[(mon.length_s == 120) & (mon["item"] == "whole")]
+    absent5 = five_minute(df[df.search == "absent"])
+
+    def rates(g: pd.DataFrame, guard: bool) -> tuple[float, float]:
+        c, e = placements(g, guard), g["error_s"].abs()
+        return 100 * ((e > 30) & c).mean(), 100 * ((e <= 1) & c).mean()
+
+    w0, r0 = rates(five, False)
+    w1, r1 = rates(five, True)
+    t0 = rates(two, False)[1]
+    t1 = rates(two, True)[1]
+    n5, np_ = (five.length_s == 300).sum(), (five.length_s == 1200).sum()
+    print(f"5-minute placements: {len(five)} ({n5} clips, {np_} pieces); "
+          f"2-minute clips: {len(two)}")  # fmt: skip
+    print(f"  wrong-but-confident: off {w0:.2f} %, on {w1:.2f} %: fall "
+          f"{w0 - w1:.2f} pts (needs >= {B_MIN_FALL_WRONG})")  # fmt: skip
+    print(f"  right-and-confident: off {r0:.2f} %, on {r1:.2f} %: fall "
+          f"{r0 - r1:.2f} pts (allowed <= {B_MAX_FALL_RIGHT})")  # fmt: skip
+    print(f"  2-minute clips right-and-confident: off {t0:.2f} %, on {t1:.2f} %: "
+          f"fall {t0 - t1:.2f} pts (allowed <= {B_MAX_FALL_RIGHT})")  # fmt: skip
+    for kind, g in (("5-min clips", five[five.length_s == 300]),
+                    ("pieces", five[five.length_s == 1200])):  # fmt: skip
+        a, b = rates(g, False), rates(g, True)
+        print(f"  (not decisive) {kind}: wrong {a[0]:.2f} -> {b[0]:.2f}, "
+              f"right {a[1]:.2f} -> {b[1]:.2f}")  # fmt: skip
+    pa, pb = placements(absent5, False).mean(), placements(absent5, True).mean()
+    print(f"  (not decisive) 5-minute placements passing in absent months: "
+          f"{100 * pa:.2f} -> {100 * pb:.2f} % ({len(absent5)} searches)")  # fmt: skip
+    ok = bool(
+        w0 - w1 >= B_MIN_FALL_WRONG
+        and r0 - r1 <= B_MAX_FALL_RIGHT
+        and t0 - t1 <= B_MAX_FALL_RIGHT
     )
+    print("  -> PASS: guard on for stretches of 5 minutes or less" if ok
+          else "  -> FAIL: guard stays off")  # fmt: skip
+    return ok
+
+
+def main() -> None:
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    path = Path(args[0]) if args else ROOT / "out/agreement/results.csv"
     df = pd.read_csv(path, dtype={"item": str})
+    if "--guard-test" in sys.argv:
+        failed = df["failed"].notna() if "failed" in df else pd.Series(False, df.index)
+        print(f"{path}: {len(df)} placements, {int(failed.sum())} failed (left out)")
+        guard_test(df[~failed])
+        return
     failed = df["failed"].notna() if "failed" in df else pd.Series(False, df.index)
     print(f"{path}: {df[['condition', 'snr_db', 'length_s', 'rep']].drop_duplicates().shape[0]} "
           f"clips, {len(df)} placements, {int(failed.sum())} failed")  # fmt: skip

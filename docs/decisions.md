@@ -10,7 +10,7 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-- **D46: switch the over-half-wild guard on?** By the rule fixed before the fresh run it stays off (it didn't lower wrong answers for 20-minute clips, because the dating rule had already removed them). It did halve them for 5-minute clips and pieces, at no measured cost. Recommendation: switch it on (`check.GUARD = True`), knowing that this relaxes a rule set in advance. Details in D46.
+- **D46 part b is running** (your call, 2026-12-04: "Test 5-min rule fresh"). Its pass/fail rule is written in D46 below and committed before the run. Nothing needs you until it's applied.
 
 ---
 
@@ -68,6 +68,21 @@ At clear hum (+10 to +30 dB): clips with a non-grid tone go from right 3 % to 57
 Not one right answer lost anywhere. Part 1's held-out estimate for 5-minute pieces (0.9 % to 0.3 % elsewhere) is confirmed on new clips. But for 20-minute clips it changes nothing: the rule already removed the wrong answers the guard catches (a wild piece that lands elsewhere also contradicts the whole clip).
 **Decided by the rule fixed in advance: off** (`check.GUARD = False`; `--guard` turns it on per run). Criterion 1 asked for a fall in 20-minute wrong answers too, and there was none to take.
 **Open for the owner (recommended: on):** the criterion was stricter than the purpose. The aim was "fewer wrong-but-confident answers, no right ones lost", and on 5-minute clips (dated whole, with no pieces to check them) the guard halves wrong answers and false passes for free. Turning it on means relaxing a rule after seeing the result, which is exactly what fixing it in advance was meant to prevent; that's why it's your call, not mine.
+**Owner's call (2026-12-04): "Test 5-min rule fresh".** Don't relax the first rule; treat "the guard helps 5-minute clips and pieces" as a new claim and test it on a second fresh run, with its rule written and committed first.
+
+**Part b: the second test, rule fixed and committed before the run.**
+- **The claim:** with the guard on, 5-minute stretches (5-minute clips, and 5-minute pieces of longer clips) give fewer wrong-but-confident answers, and no fewer right ones. The guard can only veto (it never makes an answer confident), so with the guard on, wrong-but-confident can only fall or stay, and so can right-and-confident. The test is how much of each it removes.
+- **Run:** `scripts/agreement_sweep.py --per-cell 20 --salt "D46b|" --lengths 120,300,1200 --out out/guard-b`. Seeds no run has used: part 1 used salt "" (reps 0-49), the first D46 run "D46|". 10 main conditions plus "partial tone", 6 band SNRs (+30 to -10 dB), clips of 2, 5 and 20 minutes, 20 per cell: 3,960 clips, giving 6,600 5-minute placements (1,320 5-minute clips plus 5,280 pieces) and 1,320 2-minute clips. Cleaned as the command does. The run size is fixed: no stopping early, no extending. A placement that fails (too few readings) is counted, reported and left out.
+- **Metrics (own-month search, pooled over every condition and band SNR, guard off against on, in percentage points of placements):** wrong-but-confident = confident and more than 30 s from the truth; right-and-confident = confident and within 1 s.
+- **Pass needs all three:**
+  1. 5-minute placements: wrong-but-confident falls by **at least 0.20 points** (the first run saw 0.52; this asks for well under half of that, so a real effect passes and noise of a few clips doesn't).
+  2. 5-minute placements: right-and-confident falls by **at most 0.10 points** (at most about 7 right answers of 6,600).
+  3. 2-minute clips: right-and-confident falls by **at most 0.10 points** (they are the other short stretches the guard would cover; no gain is required of them).
+  Applied by `uv run scripts/agreement_report.py out/guard-b/results.csv --guard-test`, which prints PASS or FAIL from exactly these numbers (`B_MIN_FALL_WRONG`, `B_MAX_FALL_RIGHT`).
+- **If it passes:** the guard is switched on for stretches of **5 minutes or less** (curves of at most 301 seconds: whole clips of 2-5 minutes, and every 5-minute piece). Longer whole clips keep it off: the first run showed no effect there, and the pieces already police them.
+- **If it fails:** the guard stays off, and the 5-minute result goes in the write-up as a lead, not a finding.
+- Reported, not decisive: absent-month passes, and 5-minute clips and pieces separately.
+
 **Also measured, either way:** 5-minute clips' absent passing is 1.4 % without the guard on these new clips (part 1 held out: 0.9 %); 20-minute clips' 1.4-1.5 %. Both a little over the 1 % target. D28 says re-decide "confident" with a bigger measurement before the README: these are part of that measurement.
 
 ### D43. Where the Great Britain project stops (decided by the owner, 2026-12-04)
