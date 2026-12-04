@@ -10,15 +10,22 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-### D42. Should the command use the cleanup, and with which thresholds? (open: your call; recommendation B, then C after a fresh check)
+Nothing open.
+
+---
+
+## Decided 2026-12-04
+
+### D42. Should the command use the cleanup, and with which thresholds? (decided by the owner, 2026-12-04: B, then C if a fresh run confirms it)
 **What part 1 of D40 measured (2026-12-03, details in D40 and the journal's Results):** with the cleanup, readings are fewer and smoother, so a lucky fit in a month the clip isn't in scores higher. The thresholds that keep false matches at 1 % are therefore higher for cleaned readings (5 minutes: 0.256 against 0.175 uncleaned; today's table, D27, has 0.193). With its own thresholds, the cleanup keeps false matches near 1 % and turns 20-minute clips with bursts from almost never dated (1 %) to mostly dated (80 %, clear hum).
 **Options:**
 - **A. Leave the command as it is** (no cleanup, D27's thresholds). Safe as measured (0.4-1.0 % confident and elsewhere), but clips with bursts of wild readings, like all four real ones, are almost never dated.
 - **B. Cleanup on in the command, with the thresholds measured for cleaned readings** (recommended): 2 min 0.370, 5 min 0.256, 10 min 0.194, 20 min 0.173 (30 s and 1 min stay "never"). Costs a second table to keep, keyed by clip length (the sweep measured by length, and cleaned clips' reading counts vary). Measured: absent searches passing 0.9 % (5 min) and 1.3 % (20 min); confident and elsewhere 0.9 % and 1.1 %; step 4's damage about the same (within one clip in 30 at clear hum).
 - **C. B plus a guard: more than half the readings wild means "no confident match".** When most of a window is wild, the median the cleanup trusts is wild too. Measured on 5-minute cleaned pieces: confident and elsewhere 0.9 % to 0.3 %, absent passing 0.9 % to 0.4 %, right and confident unchanged. But I thought of it after looking at these very wrong answers, so it is tuned on this sweep: it needs a fresh run (new seeds, about 10 minutes) before it can be trusted.
 
-**Recommendation: B in part 2 (next session), and C once a fresh run confirms it.** Either way, part 2 must not let a whole clip be confident on its own when its pieces disagree: whole clips with a non-grid stretch that starts or ends inside them were confidently wrong 4-8 % of the time (see D40).
+**Decided (owner, 2026-12-04): B in part 2, then C only if a fresh run (new seeds) confirms the guard.** This was the recommendation. Either way, part 2 must not let a whole clip be confident on its own when its pieces disagree: whole clips with a non-grid stretch that starts or ends inside them were confidently wrong 4-8 % of the time (see D40).
 **Would change if:** the fresh run shows the guard costs right answers or doesn't help (then B alone); or the real clips, graded again, show false matches passing.
+**Plan:** part 2 turns the cleanup on in the command with the cleaned-reading thresholds above, keyed by clip length. The guard is built behind a switch, off, and a fresh run with new seeds decides it: on if it cuts wrong-but-confident pieces without costing right answers, otherwise it stays off and B stands alone.
 
 ---
 

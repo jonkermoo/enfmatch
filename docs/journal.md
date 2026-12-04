@@ -3,9 +3,9 @@
 The project's running record: where things stand, what happened, what we found, and what I learned. Updated at the end of every working session. Every choice and its reasoning is in [decisions.md](decisions.md).
 
 ## Where things stand
-_Rewritten each session. Last updated 2026-12-03 (D40 part 1: realistic synthetic damage, the cleanup, thresholds re-measured)._
+_Rewritten each session. Last updated 2026-12-04 (D42 decided: B, then C if confirmed)._
 
-> **Your call: D42** (in [decisions.md](decisions.md)): should the command use the cleanup? **Recommended: B**, cleanup on with the thresholds measured for cleaned readings (5 minutes: 0.256), then **C** (also refuse confidence when over half the readings are wild) once a fresh 10-minute run confirms it, since I thought of C after seeing these results.
+> **Nothing needs your call.** D42 decided (B, then C if a fresh run confirms it): part 2 turns the cleanup on with its own thresholds.
 >
 > **Your hands, optional:** the fifth clip, Gloucester, stalled at 4 minutes. From the project folder:
 > ```
@@ -30,10 +30,10 @@ _Rewritten each session. Last updated 2026-12-03 (D40 part 1: realistic syntheti
   - After step 6: checking the hum's level as well as its shape (D38): small gain at 1-2 minutes only. Kept in the library, off in the command.
   - Step 5, first real clips (2026-12-03): Lincolnshire, Chester, Dunstable and Bristol graded by hand. None dated as a whole; pieces fit at 12-21 s before YouTube's start. D40 decided: C.
   - **D40 part 1 (2026-12-03):** bursts of wild readings and non-grid tone stretches in the synthetic suite (D41); the median cleanup in the library, off by default; 5,160 clips swept with and without it (`scripts/realistic_report.py`). **5-minute pieces stay near 1 % false matches** with thresholds measured for them (held out: 1.0 % uncleaned, 0.9 % cleaned). The cleanup dates 20-minute clips with bursts (1 % to 80 % at clear hum) but needs its own thresholds (D42). Whole clips with a non-grid stretch starting inside them are confidently wrong 6-8 % of the time: pieces must agree. 101 tests.
-- **Next:** D42 (your call); then D40 part 2: date clips by agreeing pieces, a stricter edit check, `--tolerance`, and the cleanup per D42 (one session). Then grade the real clips again with `scripts/grade_clips.py` and run the real demo. Step 7 (README, demo video) after that.
+- **Next:** D40 part 2 (one session): date clips by agreeing pieces, a stricter edit check, `--tolerance`, the cleanup on with cleaned-reading thresholds (D42 B), and the over-half-wild guard behind a switch, decided by a fresh run (D42 C). Then grade the real clips again with `scripts/grade_clips.py` and run the real demo. Step 7 (README, demo video) after that.
 - **Open questions:**
   - Pieces under bursts are rarely confident (17 % cleaned, clear hum) while the whole cleaned clip often is (80 %). How should part 2 combine the two? Probably: whole clip when its pieces don't contradict it, pieces when they do.
-  - Does the guard in D42 C hold on a fresh run? (Devised on this sweep's results.)
+  - Does the guard in D42 C hold on a fresh run? (Devised on this sweep's results; part 2 runs it.)
   - Why do cleaned 20-minute clips with bursts sometimes land 2-3 s off (4 % at clear hum)? Harmless for dating, but unexplained.
   - Why do only some stretches of real audio follow the grid? Chester's strong non-grid tone near 50 Hz is unexplained (low organ notes are a guess). D41's tone model is a guess too.
   - Does Parliament's broadcast audio carry usable hum at all? Below 10 dB median peak SNR step 4 says a clip is never right. If none does, the real demo can't run and that is the result.
@@ -54,6 +54,10 @@ _Rewritten each session. Last updated 2026-12-03 (D40 part 1: realistic syntheti
 
 ## Log
 Newest first. Each entry: goal, what happened, wins, losses and mistakes, and which decisions were made (full reasoning in [decisions.md](decisions.md)).
+
+### 2026-12-04: D42 decided
+**Goal:** the owner's call on whether the command uses the cleanup.
+**Decided:** B, then C if confirmed (D42). The command cleans readings and uses thresholds measured for cleaned readings; the over-half-wild guard waits for a fresh run on new seeds, because it was devised after seeing the results it was tested on.
 
 ### 2026-12-03: Realistic damage and the cleanup, measured (D40 part 1)
 **Goal:** D40 option C, part 1. The real clips had two kinds of damage step 4 never tested: bursts of wild readings, and stretches where a tone near 50 Hz that isn't the grid drowns the hum. Add both to the synthetic suite, add the cleanup (D40's median filter) as a library option, re-run the sweep with and without it, re-measure the confidence thresholds, and say whether 5-minute pieces can stay near 1 % false matches.
