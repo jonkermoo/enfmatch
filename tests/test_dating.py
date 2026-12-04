@@ -6,7 +6,8 @@ Guard tests (D24 sabotage-checked, see the journal):
 - a confident whole clip is overruled by one confident piece landing far from
   it (the tone-edge danger, D40), but not by a piece a few seconds off;
 - one lone piece never dates a clip; two agreeing pieces do;
-- the over-half-wild guard vetoes only when switched on and only over half;
+- the over-half-wild guard is on by default (D46 b), vetoes only over half
+  wild, and only stretches of 5 minutes or less;
 - a claim 15 s from the date is contradicted at the default 2 s and supported
   with a 30 s tolerance.
 The rule is a pure function (`check.decide`), so most cases are exact
@@ -89,18 +90,31 @@ def _wild(f: np.ndarray, share: float) -> Readings:
 
 def test_guard_vetoes_over_half_wild_only_when_on(june) -> None:
     _, f, span = june
-    rd = _wild(readings(f, T1, 1200), 0.6)
+    rd = _wild(readings(f, T1, 300), 0.6)
     assert rd.wild_share > 0.5
     assert locate(rd, span, guard=False).confident
     on = locate(rd, span, guard=True)
     assert on.match.confident and on.guarded and not on.confident
 
 
+def test_guard_is_on_by_default(june) -> None:
+    _, f, span = june
+    assert locate(_wild(readings(f, T1, 300), 0.6), span).guarded
+
+
 def test_guard_leaves_under_half_wild_alone(june) -> None:
     _, f, span = june
-    rd = _wild(readings(f, T1, 1200), 0.4)
+    rd = _wild(readings(f, T1, 300), 0.4)
     assert rd.wild_share < 0.5
     assert locate(rd, span, guard=True).confident
+
+
+def test_guard_covers_five_minute_stretches_only(june) -> None:
+    """D46 b tested 2- and 5-minute stretches; longer whole clips keep no guard."""
+    _, f, span = june
+    assert locate(_wild(readings(f, T1, 301), 0.6), span, guard=True).guarded
+    long = locate(_wild(readings(f, T1, 1200), 0.6), span, guard=True)
+    assert long.confident and not long.guarded
 
 
 # --- the dating rule (D44) -------------------------------------------------------

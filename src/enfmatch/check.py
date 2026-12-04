@@ -21,9 +21,9 @@ Three questions, each answered from the clip's ENF curve and the reference:
 Readings: the command cleans them (D42 B): readings far from the median of the
 31 s around them are dropped (`extract.clean`), and the thresholds measured
 for cleaned readings apply. `Readings` keeps which seconds were dropped, so
-the over-half-wild guard (D42 C, off unless switched on) can refuse
-confidence to a stretch where most readings were wild: there the median the
-cleanup trusts is wild too.
+the over-half-wild guard (D42 C, D46) can refuse confidence to a stretch of 5
+minutes or less where most readings were wild: there the median the cleanup
+trusts is wild too.
 """
 
 from __future__ import annotations
@@ -42,7 +42,8 @@ AGREE_S = 2  # D35/D36: times within this many seconds count as the same
 CONTRADICT_S = 30  # D44: a piece this far from the whole clip's time disagrees
 SEGMENT_S = 300  # D36: 5 minutes, the shortest length step 4 found reliable
 WILD_GUARD_SHARE = 0.5  # D42 C: more wild readings than this: never confident
-GUARD = False  # D42 C's switch, decided by the fresh sweep (D46)
+GUARD = True  # D42 C's switch: on since D46 part b passed its fixed rule
+GUARD_MAX_S = 301  # D46 b: only stretches up to 5 minutes (a 5-min clip has 301)
 
 
 @dataclass(frozen=True)
@@ -106,12 +107,18 @@ class Readings:
 def locate(x: Readings | np.ndarray, span: Span, guard: bool = GUARD) -> Located:
     """Best place for the whole curve in the span (see match.match).
 
-    With guard, a curve whose readings were more than half wild is never
-    confident (D42 C).
+    With guard, a curve of at most GUARD_MAX_S seconds whose readings were
+    more than half wild is never confident (D42 C, D46). Longer whole clips
+    are left alone: D46 found no effect on them, and their pieces check them.
     """
     rd = Readings.of(x)
     found = Located(match(rd.freq, span.ref, cleaned=rd.cleaned), span.start)
-    vetoed = guard and rd.cleaned and rd.wild_share > WILD_GUARD_SHARE
+    vetoed = (
+        guard
+        and rd.cleaned
+        and len(rd) <= GUARD_MAX_S
+        and rd.wild_share > WILD_GUARD_SHARE
+    )
     return Located(found.match, found.span_start, guarded=vetoed)
 
 

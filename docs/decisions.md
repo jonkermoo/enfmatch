@@ -10,7 +10,7 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-- **D46 part b is running** (your call, 2026-12-04: "Test 5-min rule fresh"). Its pass/fail rule is written in D46 below and committed before the run. Nothing needs you until it's applied.
+Nothing open.
 
 ---
 
@@ -48,7 +48,7 @@ At clear hum (+10 to +30 dB): clips with a non-grid tone go from right 3 % to 57
 **Measured (D46's fresh run, the same 660 unedited 20-minute clips):** called "edited" 0.8 % as first built (D36, 5 clips), 0 % with this rule; 0 % of the 1,980 searches in absent months either way. With the guard on: 0.5 % as built, 0 %. Detection of real splices wasn't swept; the 10 + 10 minute splice of the demo and the tests is still caught.
 **Would change if:** real splices shorter than 10 minutes a side matter (then a shorter piece length, which step 4 says is rarely confident).
 
-### D46. The over-half-wild guard (D42 C): decided by a fresh run (decided in D40 part 2, 2026-12-04)
+### D46. The over-half-wild guard (D42 C): decided by two fresh runs (decided 2026-12-04: on for stretches of 5 minutes or less)
 **What it is:** after the cleanup, if more than half a stretch's readings were dropped as wild, it is never confident: when most of the 31 s window is wild, the median the cleanup trusts is wild too. Built in `check.locate(..., guard=)`, switch `check.GUARD`, command `--guard/--no-guard`.
 **The run (`scripts/agreement_sweep.py`, `scripts/agreement_report.py`):** 1,320 new synthetic clips (new seeds, salt "D46|"; 10 main conditions plus "partial tone", 6 band SNRs, 5 and 20 minutes, 10 each), cleaned as the command does, each placed whole and piece by piece in its own month and three absent months.
 **Rule fixed before the run:** on only if, pooled, wrong-but-confident (more than 30 s off) falls for 5-minute placements and for 20-minute clips dated by D44, and right-and-confident falls by no more than 0.5 points for either.
@@ -66,8 +66,8 @@ At clear hum (+10 to +30 dB): clips with a non-grid tone go from right 3 % to 57
 | absent months passing | 1.4 | 1.4 |
 
 Not one right answer lost anywhere. Part 1's held-out estimate for 5-minute pieces (0.9 % to 0.3 % elsewhere) is confirmed on new clips. But for 20-minute clips it changes nothing: the rule already removed the wrong answers the guard catches (a wild piece that lands elsewhere also contradicts the whole clip).
-**Decided by the rule fixed in advance: off** (`check.GUARD = False`; `--guard` turns it on per run). Criterion 1 asked for a fall in 20-minute wrong answers too, and there was none to take.
-**Open for the owner (recommended: on):** the criterion was stricter than the purpose. The aim was "fewer wrong-but-confident answers, no right ones lost", and on 5-minute clips (dated whole, with no pieces to check them) the guard halves wrong answers and false passes for free. Turning it on means relaxing a rule after seeing the result, which is exactly what fixing it in advance was meant to prevent; that's why it's your call, not mine.
+**First run, by its rule fixed in advance: off** (`check.GUARD = False`; `--guard` turns it on per run). Criterion 1 asked for a fall in 20-minute wrong answers too, and there was none to take.
+**Then open for the owner (recommended: on; the owner chose a second test instead, below):** the criterion was stricter than the purpose. The aim was "fewer wrong-but-confident answers, no right ones lost", and on 5-minute clips (dated whole, with no pieces to check them) the guard halves wrong answers and false passes for free. Turning it on means relaxing a rule after seeing the result, which is exactly what fixing it in advance was meant to prevent; that's why it's your call, not mine.
 **Owner's call (2026-12-04): "Test 5-min rule fresh".** Don't relax the first rule; treat "the guard helps 5-minute clips and pieces" as a new claim and test it on a second fresh run, with its rule written and committed first.
 
 **Part b: the second test, rule fixed and committed before the run.**
@@ -82,6 +82,19 @@ Not one right answer lost anywhere. Part 1's held-out estimate for 5-minute piec
 - **If it passes:** the guard is switched on for stretches of **5 minutes or less** (curves of at most 301 seconds: whole clips of 2-5 minutes, and every 5-minute piece). Longer whole clips keep it off: the first run showed no effect there, and the pieces already police them.
 - **If it fails:** the guard stays off, and the 5-minute result goes in the write-up as a lead, not a finding.
 - Reported, not decisive: absent-month passes, and 5-minute clips and pieces separately.
+
+**Part b result (3,960 clips, 42,240 placements, 4,450 s on a busy machine, none failed; `out/guard-b/`):**
+| Own month, pooled (%) | Guard off | Guard on | Change | Rule |
+|---|---|---|---|---|
+| 5-minute placements (6,600): wrong-but-confident | 0.67 | 0.12 | -0.55 pts | needs a fall of 0.20 or more: **met** |
+| 5-minute placements: right-and-confident | 37.14 | 37.14 | 0 | may fall 0.10 at most: **met** |
+| 2-minute clips (1,320): right-and-confident | 14.32 | 14.32 | 0 | may fall 0.10 at most: **met** |
+
+**PASS.** Not decisive, for the record: 5-minute clips wrong 0.53 to 0.15 %, pieces 0.70 to 0.11 %; 5-minute placements passing in absent months 0.97 to 0.37 % (19,800 searches). With the guard on exactly as switched on (stretches of 5 minutes or less), 20-minute clips dated by D44 are unchanged: right 50.9 %, wrong 0.4 %, absent passing 1.3 %, no unedited clip called edited.
+
+**Decided (2026-12-04, by the rule fixed before part b): the guard is on for stretches of 5 minutes or less** (`check.GUARD = True`, `check.GUARD_MAX_S = 301`; `--no-guard` turns it off per run). Whole clips longer than 5 minutes keep no guard; their pieces are guarded.
+**Cost:** a stretch of 5 minutes or less with over half its readings wild can never be dated, even when it would have been right. In both runs that never happened (0 right answers lost in 9,900 placements), because such stretches are almost never right.
+**Would change if:** the real clips show a short stretch that is over half wild but fits the grid closely at the claimed time (then the guard is costing real answers).
 
 **Also measured, either way:** 5-minute clips' absent passing is 1.4 % without the guard on these new clips (part 1 held out: 0.9 %); 20-minute clips' 1.4-1.5 %. Both a little over the 1 % target. D28 says re-decide "confident" with a bigger measurement before the README: these are part of that measurement.
 
@@ -106,7 +119,7 @@ Not one right answer lost anywhere. Part 1's held-out estimate for 5-minute piec
 
 **Decided (owner, 2026-12-04): B in part 2, then C only if a fresh run (new seeds) confirms the guard.** This was the recommendation. Either way, part 2 must not let a whole clip be confident on its own when its pieces disagree: whole clips with a non-grid stretch that starts or ends inside them were confidently wrong 4-8 % of the time (see D40).
 **Would change if:** the fresh run shows the guard costs right answers or doesn't help (then B alone); or the real clips, graded again, show false matches passing.
-**Done (part 2, 2026-12-04):** the command cleans by default (`--no-cleanup` to compare) and uses the cleaned table, keyed by the curve's length in seconds (`match.CONF_CLEAN_SLOTS`). The guard is built and was measured on a fresh run: off by the rule fixed in advance, and an open question for you (D46).
+**Done (part 2, 2026-12-04):** the command cleans by default (`--no-cleanup` to compare) and uses the cleaned table, keyed by the curve's length in seconds (`match.CONF_CLEAN_SLOTS`). The guard (C) failed the first fresh run's rule, then passed a second, pre-registered test on 5-minute stretches: on for stretches of 5 minutes or less (D46).
 **Plan:** part 2 turns the cleanup on in the command with the cleaned-reading thresholds above, keyed by clip length. The guard is built behind a switch, off, and a fresh run with new seeds decides it: on if it cuts wrong-but-confident pieces without costing right answers, otherwise it stays off and B stands alone.
 
 ---
@@ -162,7 +175,7 @@ Not one right answer lost anywhere. Part 1's held-out estimate for 5-minute piec
 - **Whole clips with a non-grid stretch are not safe on their own.** A 20-minute clip with a tone edge inside was confidently wrong (elsewhere) 6-8 % of the time at clear hum; the jump where the tone starts dominates the shape score and fits a jump somewhere else. Pieces that agree (part 2) are the remedy.
 - **The cleanup costs nothing on step 4's damage** at clear hum, helps at 0 dB (20-minute clips right 70 % to 100 % for noise only), and can't see the tone: a smooth tone isn't wild, so it isn't dropped.
 - **It needs its own thresholds** (D42, open). With D27's table, cleaned 20-minute clips with bursts were confident and 2-3 s off 4 % of the time; harmless for dating, but the table wasn't measured for them.
-**Part 2 done (2026-12-04):** dating by agreeing pieces (D44), the stricter edit check (D45), `--tolerance` (default 2 s), the cleanup on in the command (D42 B), the guard measured (D46). The ".webm shows nan s" display bug is fixed. Next: grade the real clips again (D43 step 2), with `--tolerance 30` for their YouTube claims.
+**Part 2 done (2026-12-04):** dating by agreeing pieces (D44), the stricter edit check (D45), `--tolerance` (default 2 s), the cleanup on in the command (D42 B), the guard on for stretches of 5 minutes or less (D46). The ".webm shows nan s" display bug is fixed. Next: grade the real clips again (D43 step 2), with `--tolerance 30` for their YouTube claims.
 
 ---
 

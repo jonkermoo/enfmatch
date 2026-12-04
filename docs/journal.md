@@ -3,9 +3,9 @@
 The project's running record: where things stand, what happened, what we found, and what I learned. Updated at the end of every working session. Every choice and its reasoning is in [decisions.md](decisions.md).
 
 ## Where things stand
-_Rewritten each session. Last updated 2026-12-04 (D40 part 2 done: dating by agreeing pieces)._
+_Rewritten each session. Last updated 2026-12-04 (D46 decided: the guard is on for 5-minute stretches)._
 
-> **Needs your call: D46, switch the over-half-wild guard on?** By the rule I fixed before the fresh run, it stays **off**: the rule asked for fewer wrong answers on 20-minute clips too, and there were none left to remove. On 5-minute clips and pieces it halved wrong-but-confident answers (0.5 % to 0.2 %) and false passes in other months (1.4 % to 0.7 %) without losing a single right answer. **Recommendation: on.** It's your call because it means relaxing a rule after seeing the result. To switch it on: `GUARD = True` in `src/enfmatch/check.py` (or `--guard` per run).
+> **Nothing needs your call.** D46 is decided: a second fresh run, with its rule committed first, passed, so the over-half-wild guard is on for stretches of 5 minutes or less. The work is committed locally, **not pushed**: push when you're happy (`git push`).
 >
 > **Your hands, optional:** the fifth clip, Gloucester, stalled at 4 minutes. From the project folder:
 > ```
@@ -13,7 +13,7 @@ _Rewritten each session. Last updated 2026-12-04 (D40 part 2 done: dating by agr
 > ```
 > The Parliament clips (D30) are still optional.
 >
-> D28: "confident" stays at 1 % false matches per month searched; re-decide with a bigger measurement before the README (step 7). The fresh run measured 1.4 % for both 5- and 20-minute clips (guard off): a little over.
+> D28: "confident" stays at 1 % false matches per month searched; re-decide with a bigger measurement before the README (step 7). The fresh runs measured 1.3-1.4 % for 20-minute clips: a little over. 5-minute placements, with the guard: 0.4 %.
 
 - **Phase:** Great Britain MVP, finishing (D43). D40 part 2, the first of the four finishing steps, is done. Next is grading the real clips again.
 - **Done:**
@@ -27,12 +27,11 @@ _Rewritten each session. Last updated 2026-12-04 (D40 part 2 done: dating by agr
   - After step 6: checking the hum's level as well as its shape (D38): kept in the library, off in the command.
   - Step 5, first real clips (2026-12-03): none dated as a whole; pieces fit at 12-21 s before YouTube's start. D40 decided: C.
   - D40 part 1 (2026-12-03): bursts and non-grid tone in the synthetic suite (D41), the median cleanup, thresholds re-measured; D42 decided B.
-  - **D40 part 2 (2026-12-04):** the command now cleans readings and uses the cleaned thresholds (D42 B); dates a clip by the whole clip unless a confident piece lands elsewhere, or by two agreeing pieces (D44); calls a clip "edited" only when each time has two pieces behind it (D45); takes `--tolerance` for claims. On 1,320 fresh synthetic clips, 20-minute clips are right and confident 51 % (whole clip alone: 45 %), confidently wrong 0.2 % (0.6 %), and no unedited clip was called edited (0.8 % before). The guard was measured (D46, above). 126 tests.
+  - **D40 part 2 (2026-12-04):** the command now cleans readings and uses the cleaned thresholds (D42 B); dates a clip by the whole clip unless a confident piece lands elsewhere, or by two agreeing pieces (D44); calls a clip "edited" only when each time has two pieces behind it (D45); takes `--tolerance` for claims. On 1,320 fresh synthetic clips, 20-minute clips are right and confident 51 % (whole clip alone: 45 %), confidently wrong 0.2 % (0.6 %), and no unedited clip was called edited (0.8 % before). The guard (D46) failed its first run's rule; a second pre-registered test on 5-minute stretches passed (wrong-but-confident 0.67 % to 0.12 %, no right answers lost), so it's on for stretches of 5 minutes or less. 128 tests.
 - **Stopping point (D43):** three steps left, then the project is done.
-- **Next:** grade the real clips again (D43 step 2) through the command's path, with `--tolerance 30` for YouTube claims. `scripts/grade_clips.py` still uses the old whole-clip search on uncleaned readings, so update it first to use `check.Readings` (cleaned) and `check.date_clip`, as `scripts/demo.py` now does. Then the real demo if a clip supports it, the README write-up (step 7), and the Heaton issue.
+- **Next:** grade the real clips again (D43 step 2, with the guard on as the command now runs) through the command's path, with `--tolerance 30` for YouTube claims. `scripts/grade_clips.py` still uses the old whole-clip search on uncleaned readings, so update it first to use `check.Readings` (cleaned) and `check.date_clip`, as `scripts/demo.py` now does. Then the real demo if a clip supports it, the README write-up (step 7), and the Heaton issue.
 - **Open questions:**
-  - D46 (above): the guard, your call.
-  - Absent searches pass 1.4 % for both 5- and 20-minute clips in the fresh run (target 1 %). Part of D28's re-decision before the README.
+  - Absent searches pass about 1.3-1.4 % for 20-minute clips in both fresh runs (target 1 %); 5-minute placements, with the guard, 0.4 %. Part of D28's re-decision before the README.
   - Why do cleaned 20-minute clips sometimes land 2-3 s off (2.3 % in the fresh run, every kind of damage)? Harmless for dating; still unexplained.
   - Why do only some stretches of real audio follow the grid? Chester's strong non-grid tone near 50 Hz is unexplained. D41's tone model is a guess too.
   - Does Parliament's broadcast audio carry usable hum at all? If none does, the real demo can't run and that is the result.
@@ -51,6 +50,33 @@ _Rewritten each session. Last updated 2026-12-04 (D40 part 2 done: dating by agr
 
 ## Log
 Newest first. Each entry: goal, what happened, wins, losses and mistakes, and which decisions were made (full reasoning in [decisions.md](decisions.md)).
+
+### 2026-12-04: The guard, tested again on 5-minute stretches (D46 part b)
+**Goal:** your call on D46: "Test 5-min rule fresh". The guard failed the first run's rule (it didn't help 20-minute clips) but looked useful on 5-minute clips and pieces. Rather than relax the first rule after seeing the result, treat that as a new claim and test it on a new run, with the rule written and committed first.
+
+**What was done**
+1. Wrote the pass/fail rule into D46 and committed it (`efcb18b`) before running anything: metric, minimum gain, largest cost allowed, run size and seeds. Pass needed wrong-but-confident on 5-minute placements to fall by at least 0.20 points, with right-and-confident falling by at most 0.10 points on 5-minute placements and on 2-minute clips. `scripts/agreement_report.py --guard-test` applies it mechanically.
+2. Ran it: 3,960 clips with a seed salt no run had used ("D46b|"), 2, 5 and 20 minutes, every condition and band SNR, 20 per cell. 4,450 s (the machine was busy with other work, about 1.5 times the estimate). None failed.
+3. Applied the rule: **PASS.** Switched the guard on for stretches of 5 minutes or less, as the rule said (`GUARD = True`, `GUARD_MAX_S = 301`). Longer whole clips keep no guard; their pieces are guarded. 2 new tests and 2 rewritten for 5-minute stretches (128 in all).
+
+**What was found**
+- 5-minute placements: wrong-but-confident 0.67 % to 0.12 %; right-and-confident 37.14 % both ways. 2-minute clips: right-and-confident 14.32 % both ways. The first run's numbers (0.67 % to 0.15 %) repeated almost exactly on new clips.
+- Across both runs the guard vetoed no right answer at all, in 9,900 5-minute placements and 1,320 2-minute clips.
+- False passes of 5-minute placements in months the clip isn't from fell from 0.97 % to 0.37 %.
+- 20-minute clips dated by D44 are unchanged with the guard on only for 5-minute stretches (right 50.9 %, wrong 0.4 %).
+
+**Wins**
+- The claim was tested properly: rule committed first, new seeds, a run twice the size of the first, and the result applied exactly as written.
+- The effect replicated closely, so the first run's 5-minute numbers weren't luck.
+
+**Losses and mistakes**
+- The second run was needed only because my first rule was badly aimed (it judged 20-minute clips, which the guard couldn't help). One well-aimed rule would have saved over an hour of compute.
+- The run took 74 minutes against my estimate of about 50: the machine was shared with other work, and I didn't check the load before starting.
+- 2-minute clips were tested for cost only, not for gain; the guard covers them because the rule said "5 minutes or less".
+
+**Sabotage checks (D24):** guard off by default failed 1 test; no length limit (20-minute clips guarded) failed 1; the limit one second short (5-minute clips unguarded) failed 1. All restored, checked byte for byte.
+
+**Choices made:** D46 decided (your call to test fresh; the pre-registered rule decided it).
 
 ### 2026-12-04: Dating by agreeing pieces (D40 part 2)
 **Goal:** D43's first finishing step. The real clips carried grid hum only in stretches, so: date a clip from its whole curve *and* its 5-minute pieces, make the edit check stop crying wolf, add a claim tolerance for YouTube's late start times, turn the cleanup on in the command with its own thresholds (D42 B), and build the over-half-wild guard behind a switch, decided by a fresh run (D42 C).
@@ -547,6 +573,20 @@ December 2020 frozen stretches ≥ 30 s (UTC): 8 Dec 13:16:10 (516 s), 14 Dec 10
 | 20 min | 5 | -5 on all 5 | - | 0.982-0.999 | 0.589-0.933 | 0.091 |
 
 Measured lag of his extracted curve behind the truth: 5.30-5.65 s. Error inside the curve after removing lag and offset: 1.5-3.0 mHz RMS; the 8 readings at each end: 2-40 mHz. Run time 3-8 s per clip for a one-day search. Missing-values test: with the 38 s freeze as NaN, 639 positions scored NaN and his top pick was unchanged.
+
+### The guard's second test (D46 part b, 2026-12-04, `uv run scripts/agreement_report.py out/guard-b/results.csv --guard-test`)
+3,960 new clips (seed salt "D46b|"; 10 main conditions plus partial tone x 6 band SNRs x 2, 5, 20 minutes x 20), cleaned, 42,240 placements, 4,450 s on 14 processes (machine shared), none failed. Rule fixed in D46 before the run.
+| Own month, pooled (%) | Guard off | Guard on |
+|---|---|---|
+| 5-minute placements (6,600): wrong-but-confident | 0.67 | 0.12 |
+| right-and-confident | 37.14 | 37.14 |
+| 5-minute clips (1,320): wrong / right | 0.53 / 35.83 | 0.15 / 35.83 |
+| Pieces of 20-minute clips (5,280): wrong / right | 0.70 / 37.46 | 0.11 / 37.46 |
+| 2-minute clips (1,320): right-and-confident | 14.32 | 14.32 |
+| 5-minute placements passing in absent months (19,800) | 0.97 | 0.37 |
+| 20-minute clips dated by D44, guard on 5-min stretches only: right / wrong / absent passing | 50.9 / 0.4 / 1.3 | 50.9 / 0.4 / 1.3 |
+
+Unedited 20-minute clips called "edited": D36's rule 0.3 % (own month), 0.2 % (absent); D45's 0 %. 20-minute clips right but 2-30 s off: 1.2 %.
 
 ### Dating by agreeing pieces and the guard (D40 part 2, D44-D46, 2026-12-04, `uv run scripts/agreement_report.py`)
 1,320 new synthetic clips (seed salt "D46|"; 10 main conditions plus partial tone x 6 band SNRs x 5 and 20 minutes x 10), cleaned, placed whole and as 5-minute pieces in their own month and 3 absent months: 18,480 placements, 1,377 s on 14 processes, none failed. Thresholds: the cleaned table (D42 B).
