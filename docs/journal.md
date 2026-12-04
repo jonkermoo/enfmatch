@@ -3,9 +3,9 @@
 The project's running record: where things stand, what happened, what we found, and what I learned. Updated at the end of every working session. Every choice and its reasoning is in [decisions.md](decisions.md).
 
 ## Where things stand
-_Rewritten each session. Last updated 2026-12-04 (D43: the stopping point is fixed)._
+_Rewritten each session. Last updated 2026-12-04 (D40 part 2 done: dating by agreeing pieces)._
 
-> **Nothing needs your call.** D43 sets the finish line: D40 part 2, grade the real clips again, an honest write-up, and an issue for Heaton. Then stop, and decide separately whether to build the US logger. D42 decided (B, then C if a fresh run confirms it): part 2 turns the cleanup on with its own thresholds.
+> **Needs your call: D46, switch the over-half-wild guard on?** By the rule I fixed before the fresh run, it stays **off**: the rule asked for fewer wrong answers on 20-minute clips too, and there were none left to remove. On 5-minute clips and pieces it halved wrong-but-confident answers (0.5 % to 0.2 %) and false passes in other months (1.4 % to 0.7 %) without losing a single right answer. **Recommendation: on.** It's your call because it means relaxing a rule after seeing the result. To switch it on: `GUARD = True` in `src/enfmatch/check.py` (or `--guard` per run).
 >
 > **Your hands, optional:** the fifth clip, Gloucester, stalled at 4 minutes. From the project folder:
 > ```
@@ -13,34 +13,30 @@ _Rewritten each session. Last updated 2026-12-04 (D43: the stopping point is fix
 > ```
 > The Parliament clips (D30) are still optional.
 >
-> D28: "confident" stays at 1 % false matches per month searched; re-decide with a bigger measurement before the README (step 7).
+> D28: "confident" stays at 1 % false matches per month searched; re-decide with a bigger measurement before the README (step 7). The fresh run measured 1.4 % for both 5- and 20-minute clips (guard off): a little over.
 
-- **Phase:** Great Britain MVP. The program works on synthetic recordings; on real ones (four YouTube streams) the grid hum shows up only in stretches, so D40 (C) rebuilds the dating around that. **Part 1 is done:** the synthetic suite now has the damage real recordings showed, and the thresholds are re-measured with it. Part 2 (dating by agreeing pieces) is next.
+- **Phase:** Great Britain MVP, finishing (D43). D40 part 2, the first of the four finishing steps, is done. Next is grading the real clips again.
 - **Done:**
   - Brief, spec, public repo, MIT license. `uv` project (Python 3.12; numpy, pandas, matplotlib, scipy; dev: pytest, ruff). CI runs the check command on every push (D23).
   - Step 1: NESO data, UTC (D7), frozen stretches (D10), tests and lint (D11), one `.npy` per month (D12).
   - Step 2: Heaton's enf-matching benchmarked; his causal filter makes GB answers 5-6 s early (D14-D16).
   - Step 3: our own pipeline in `src/enfmatch/` (`reference`, `extract`, `match`, `synth`): 0 s error on Heaton's 15 clips, his are -5 to -6 s (D18-D22).
   - Step 4: realistic damage (`degrade`, D25), harmonic picking (D26), a measured confidence rule (D27), a 2,520-clip sweep with charts in `docs/figures/`.
-    - With a hum at least 10 dB above the noise in its 1 Hz band, clips of 5 minutes or more are right to the second in every single-damage condition. The full phone chain needs 20 dB.
-    - Under 2 minutes it doesn't work: 30 s clips are never right, 1 minute rarely.
-    - "Confident" lets through about 1 % of searches in a month the clip isn't in, and 92-95 % of the 5-20 minute clips it gets right.
   - Step 5, tools: clips chosen (D30), licence limits (D31), reading any audio/video file (`enfmatch.audio`, D32), searching across months (D33), UK time to UTC, `scripts/grade_clips.py`.
-  - Step 6, built: the `enfmatch` command (D34), claim checking (D35), edit checking by 5-minute segments (D36), and `scripts/demo.py` (D37). On synthetic AAC recordings at the real clips' times: matched to the second, a claim 7 days off contradicted by exactly 7 days, a splice caught with both true start times named.
-  - After step 6: checking the hum's level as well as its shape (D38): small gain at 1-2 minutes only. Kept in the library, off in the command.
-  - Step 5, first real clips (2026-12-03): Lincolnshire, Chester, Dunstable and Bristol graded by hand. None dated as a whole; pieces fit at 12-21 s before YouTube's start. D40 decided: C.
-  - **D40 part 1 (2026-12-03):** bursts of wild readings and non-grid tone stretches in the synthetic suite (D41); the median cleanup in the library, off by default; 5,160 clips swept with and without it (`scripts/realistic_report.py`). **5-minute pieces stay near 1 % false matches** with thresholds measured for them (held out: 1.0 % uncleaned, 0.9 % cleaned). The cleanup dates 20-minute clips with bursts (1 % to 80 % at clear hum) but needs its own thresholds (D42). Whole clips with a non-grid stretch starting inside them are confidently wrong 6-8 % of the time: pieces must agree. 101 tests.
-- **Stopping point (D43):** the four steps below, then the project is done. Short-clip work, more clip sources and the demo video are out of scope.
-- **Next:** D40 part 2 (one session): date clips by agreeing pieces, a stricter edit check, `--tolerance`, the cleanup on with cleaned-reading thresholds (D42 B), and the over-half-wild guard behind a switch, decided by a fresh run (D42 C). Then grade the real clips again with `scripts/grade_clips.py` and run the real demo. Then step 7: the README write-up ("how well does grid-hum dating work on real YouTube audio?"), and the Heaton issue.
+  - Step 6, built: the `enfmatch` command (D34), claim checking (D35), edit checking by 5-minute segments (D36), and `scripts/demo.py` (D37).
+  - After step 6: checking the hum's level as well as its shape (D38): kept in the library, off in the command.
+  - Step 5, first real clips (2026-12-03): none dated as a whole; pieces fit at 12-21 s before YouTube's start. D40 decided: C.
+  - D40 part 1 (2026-12-03): bursts and non-grid tone in the synthetic suite (D41), the median cleanup, thresholds re-measured; D42 decided B.
+  - **D40 part 2 (2026-12-04):** the command now cleans readings and uses the cleaned thresholds (D42 B); dates a clip by the whole clip unless a confident piece lands elsewhere, or by two agreeing pieces (D44); calls a clip "edited" only when each time has two pieces behind it (D45); takes `--tolerance` for claims. On 1,320 fresh synthetic clips, 20-minute clips are right and confident 51 % (whole clip alone: 45 %), confidently wrong 0.2 % (0.6 %), and no unedited clip was called edited (0.8 % before). The guard was measured (D46, above). 126 tests.
+- **Stopping point (D43):** three steps left, then the project is done.
+- **Next:** grade the real clips again (D43 step 2) through the command's path, with `--tolerance 30` for YouTube claims. `scripts/grade_clips.py` still uses the old whole-clip search on uncleaned readings, so update it first to use `check.Readings` (cleaned) and `check.date_clip`, as `scripts/demo.py` now does. Then the real demo if a clip supports it, the README write-up (step 7), and the Heaton issue.
 - **Open questions:**
-  - Pieces under bursts are rarely confident (17 % cleaned, clear hum) while the whole cleaned clip often is (80 %). How should part 2 combine the two? Probably: whole clip when its pieces don't contradict it, pieces when they do.
-  - Does the guard in D42 C hold on a fresh run? (Devised on this sweep's results; part 2 runs it.)
-  - Why do cleaned 20-minute clips with bursts sometimes land 2-3 s off (4 % at clear hum)? Harmless for dating, but unexplained.
-  - Why do only some stretches of real audio follow the grid? Chester's strong non-grid tone near 50 Hz is unexplained (low organ notes are a guess). D41's tone model is a guess too.
-  - Does Parliament's broadcast audio carry usable hum at all? Below 10 dB median peak SNR step 4 says a clip is never right. If none does, the real demo can't run and that is the result.
-  - Does Parliament's download start exactly at the asked second? The same offset on every clip would say no.
-  - How often does the edit check cry wolf on real, unedited audio (D36)? Part 2's stricter check needs measuring on the new damage.
-  - Short clips: a shorter reading window (more independent readings per clip) is the next lever to measure, if short clips matter.
+  - D46 (above): the guard, your call.
+  - Absent searches pass 1.4 % for both 5- and 20-minute clips in the fresh run (target 1 %). Part of D28's re-decision before the README.
+  - Why do cleaned 20-minute clips sometimes land 2-3 s off (2.3 % in the fresh run, every kind of damage)? Harmless for dating; still unexplained.
+  - Why do only some stretches of real audio follow the grid? Chester's strong non-grid tone near 50 Hz is unexplained. D41's tone model is a guess too.
+  - Does Parliament's broadcast audio carry usable hum at all? If none does, the real demo can't run and that is the result.
+  - Edits shorter than 10 minutes a side are no longer called (D45). Splice detection rates weren't swept.
   - What a NESO value means: an instant or an average (D17). Matters only for sub-second claims.
   - 2014 files: day-first, no offset, probably UK local; unverified, so not ingested.
 
@@ -49,12 +45,51 @@ _Rewritten each session. Last updated 2026-12-04 (D43: the stopping point is fix
 2. [x] Run an existing tool (Heaton's enf-matching) end to end as a benchmark
 3. [x] Our own extraction + matching
 4. [x] Synthetic tests with realistic degradation; accuracy charts
-5. [ ] Real UK clips with known times, graded (four YouTube clips tested 2026-12-03: hum in stretches; D40 C part 1 done, part 2 next, then grade again)
+5. [ ] Real UK clips with known times, graded (four YouTube clips tested 2026-12-03: hum in stretches; D40 C parts 1 and 2 done; grade again next)
 6. [ ] Demo: one real clip matched, a wrong date rejected, a splice caught (built and run on synthetic recordings; the real run waits on D40)
 7. [ ] README write-up + issue to Heaton's repo (demo video optional, D43)
 
 ## Log
 Newest first. Each entry: goal, what happened, wins, losses and mistakes, and which decisions were made (full reasoning in [decisions.md](decisions.md)).
+
+### 2026-12-04: Dating by agreeing pieces (D40 part 2)
+**Goal:** D43's first finishing step. The real clips carried grid hum only in stretches, so: date a clip from its whole curve *and* its 5-minute pieces, make the edit check stop crying wolf, add a claim tolerance for YouTube's late start times, turn the cleanup on in the command with its own thresholds (D42 B), and build the over-half-wild guard behind a switch, decided by a fresh run (D42 C).
+
+**What was built**
+1. **Cleaned thresholds (`match`, D42 B):** a second table for cleaned readings (2 min 0.370, 5 min 0.256, 10 min 0.194, 20 min 0.173; under 2 minutes never), keyed by the curve's length in seconds, because how many readings survive the cleanup varies. `match(..., cleaned=True)`.
+2. **`check.Readings`:** the curve as matched plus which seconds the cleanup dropped, so a stretch knows its own share of wild readings.
+3. **The dating rule (`check.date_clip`, `check.decide`, D44):** the whole clip's answer counts if it's confident and no confident piece lands more than 30 s away; a group of two or more pieces agreeing within 2 s counts on its own. Exactly one candidate: that's the date. Otherwise "no confident match". The rule is a plain function so the sweep measures the command's own code.
+4. **Stricter edit check (D45):** "edited" needs two starts, each backed by two pieces. A lone disagreeing piece gives "cannot tell" and is reported as such.
+5. **`--tolerance SECONDS`** for claims (default 2), `--no-cleanup`, `--guard/--no-guard`; JSON gains `cleanup`, `wild_share`, `dated` and each match's threshold. The ".webm shows nan s" display bug is fixed ("about N s" from the readings).
+6. **The guard (D42 C):** `check.locate(..., guard=)`, switch `check.GUARD`, off.
+7. **The fresh run:** `scripts/agreement_sweep.py` builds clips exactly as `degradation_sweep.py` does (its clip-building is now a shared `make_clip`; old runs reproduce unchanged) but with new seeds, cleans them, and places each whole and piece by piece in its own month and three others; `scripts/agreement_report.py` applies the rule with the guard off and on. 1,320 clips, 18,480 placements, 23 minutes, no failures. I wrote the guard's decision rule into the script and D46 before running it.
+8. `scripts/demo.py` now uses the command's path (cleaned readings, the rule). The synthetic demo is unchanged in outcome; its committed figures were redrawn (the confidence shown went from 9.2 to 10.1 under the cleaned table).
+9. **Tests:** 24 new (126 in all), mostly in `tests/test_dating.py`; the fake June month moved to `tests/conftest.py` so both test files share it.
+
+**What was found** (tables in Results)
+- **The rule works as intended on new clips.** 20-minute clips right and confident 45 % to 51 %, confidently wrong 0.6 % to 0.2 %. Clips with a non-grid tone (the danger part 1 found) go from right 3 % to 57-60 % at clear hum, and their confident wrong answers from 3.3 % to 0. Nothing that was right got blocked (0 of 660).
+- **Two agreeing pieces never happened by luck:** in 1,980 searches of months the clip isn't in, pieces dated nothing. Every false pass was a whole clip with no confident piece to object.
+- **The stricter edit check removed every false "edited"** on unedited clips (0.8 % to 0 %).
+- **The guard helps short clips and changes nothing for long ones** (D46). By my rule fixed in advance it stays off; I recommend switching it on, and that's your call.
+- **False passes run a little over 1 %:** 1.4 % for both 5- and 20-minute clips (guard off). Part 1's held-out 5-minute figure was 0.9 %. Within what a few hundred searches can tell apart, but not comfortably under the target. D28's re-decision should use these numbers.
+
+**Wins**
+- The tone-edge danger (confidently wrong 6-8 % in part 1) is gone in the fresh run, measured on clips nobody had looked at.
+- The rule and the guard's decision criterion were fixed before the run, and the report runs the command's own `decide`, so the numbers describe the shipped code.
+- Every sabotage check failed a test (below).
+- The demo and the command work end to end on audio files through the new path.
+
+**Losses and mistakes**
+- **I keyed the cleaned table by the wrong count at first:** I used D27's valid-reading counts (285 for 5 minutes) as if they were the curve's length (301). The quick trial run showed a 5-minute clip has 301 slots; fixed before the full run, so no result used the wrong keys.
+- **My guard criterion was stricter than its purpose.** Asking for a fall on 20-minute clips too, where the rule had already removed the wrong answers, means a guard that helps 5-minute clips for free still fails it. A better-written rule would have judged each length the guard can actually affect. I've left the decision to you instead of changing the rule after the fact.
+- The stricter edit check now misses edits that leave only one piece on a side (any clip under 20 minutes, or a cut near either end). A test records this cost.
+- `demo.py` broke on the new `check_claim` signature; only the demo run caught it. The scripts aren't covered by the test suite.
+- `scripts/grade_clips.py` still uses the old path and needs updating before the re-grade (next session).
+- The 2-3 s offsets of cleaned 20-minute clips (2.3 %) are still unexplained.
+
+**Sabotage checks (D24):** cleaned readings using D27's table failed 1 test; the cleaned table keyed by valid readings instead of length failed 1; the whole clip never contradicted failed 1; contradiction at 2 s instead of 30 failed 1; one lone piece allowed to date a clip failed 1; the guard's comparison flipped failed 1; the guard always on failed 1; the edit check back to D36's rule failed 1; the claim tolerance ignored failed 1; the command not cleaning by default failed 1. (Runs stopped at the first failure.) All restored; files compared byte for byte with copies.
+
+**Choices made:** D44 (dating rule, provisional), D45 (stricter edit check, provisional), D46 (guard: off by the rule fixed in advance; open for you, recommended on). D40 and D42 records updated.
 
 ### 2026-12-04: The stopping point (D43)
 **Goal:** decide whether the project is still worth doing next to other portfolio projects, and where it ends.
@@ -513,6 +548,32 @@ December 2020 frozen stretches ≥ 30 s (UTC): 8 Dec 13:16:10 (516 s), 14 Dec 10
 
 Measured lag of his extracted curve behind the truth: 5.30-5.65 s. Error inside the curve after removing lag and offset: 1.5-3.0 mHz RMS; the 8 readings at each end: 2-40 mHz. Run time 3-8 s per clip for a one-day search. Missing-values test: with the 38 s freeze as NaN, 639 positions scored NaN and his top pick was unchanged.
 
+### Dating by agreeing pieces and the guard (D40 part 2, D44-D46, 2026-12-04, `uv run scripts/agreement_report.py`)
+1,320 new synthetic clips (seed salt "D46|"; 10 main conditions plus partial tone x 6 band SNRs x 5 and 20 minutes x 10), cleaned, placed whole and as 5-minute pieces in their own month and 3 absent months: 18,480 placements, 1,377 s on 14 processes, none failed. Thresholds: the cleaned table (D42 B).
+
+All conditions and SNRs pooled (%), guard off / on:
+| | Right ±1 s and confident | Right place 2-30 s off | Confident and elsewhere | Absent passing |
+|---|---|---|---|---|
+| 5-minute clips (660) | 35.5 / 35.5 | 0.2 / 0.2 | 0.5 / 0.2 | 1.4 / 0.7 |
+| Pieces of 20-minute clips (2,640) | 38.8 / 38.8 | 0.6 / 0.6 | 0.7 / 0.2 | 0.9 / 0.3 |
+| 20-minute clips, whole alone (660) | 45.3 / 45.3 | 2.3 / 2.0 | 0.6 / 0.6 | 1.5 / 1.5 |
+| 20-minute clips, the rule (D44) | 51.1 / 51.1 | 2.3 / 2.0 | 0.2 / 0.2 | 1.4 / 1.4 |
+
+How the rule dated the 20-minute clips (own month, guard off): whole clip 47.7 %, pieces 5.8 %, none 46.5 %. Right whole-clip answers blocked by a lone piece: 0 of 660. Absent passes (28 of 1,980): all whole clips; pieces: 0.
+
+20-minute clips at clear hum (+10 to +30 dB), by condition (%), whole alone / the rule:
+| Condition | Right and confident | Confident and elsewhere |
+|---|---|---|
+| Step 4's 7 conditions | 100 / 100 | 0 / 0 |
+| Bursts | 66.7 / 70.0 | 0 / 0 |
+| Non-grid tone | 3.3 / 56.7 | 3.3 / 0 |
+| Partial tone | 3.3 / 60.0 | 3.3 / 0 |
+| Bursts + tone | 0 / 6.7 | 0 / 0 |
+
+Pieces of 20-minute clips at clear hum, right and confident (%): step 4's conditions 96.7-100, phone 77.5, partial tone 42.5, non-grid tone 47.5, bursts 25.8, bursts + tone 7.5; confident and elsewhere 0 except partial tone 0.8. The guard changed none of these.
+
+Edit check on the unedited 20-minute clips, called "edited": as built (D36) 0.8 % of own-month searches (0.5 % with the guard), stricter (D45) 0 %; absent months 0 % either way.
+
 ### Realistic damage and the cleanup (D40 part 1, D41, 2026-12-03, `uv run scripts/realistic_report.py`)
 3,600 clips (10 conditions x 6 band SNRs x 6 lengths x 10), each searched as extracted ("raw") and cleaned (readings over 20 mHz from their 31 s median dropped), over its month, its day and 3 absent months; plus 1,080 held-out clips of the new damage and 480 of "partial tone" (5 and 20 minutes). 20 ingested months. Main run 2,131 s, held-out runs 586 s and 252 s, 14 processes.
 
@@ -737,3 +798,7 @@ _Concepts in my own words, added as they come up._
 - **Level gate:** a second check alongside the shape score: keep only candidate times where the clip's average frequency matches the grid's. Shape says how the curves move, level says where they sit. It rules out about 95 % of a month at ±5 mHz.
 - **Independent readings:** readings from overlapping windows share most of their audio, so they aren't separate evidence. A 30 s clip read with 16 s windows has about 15 readings but only two or three independent ones. More readings of the same thing don't add information.
 - **A filter can cause the error it was meant to prevent:** if a gate is tighter than the real measurement error, it throws out the right answer, and then the best wrong answer can look convincing. Set tolerances from the worst real error, not the typical one.
+- **Corroboration (agreeing pieces):** one confident piece can be a lucky fit (about 1 in 100), but two pieces of a clip landing on the same start among millions of possible starts by luck is far rarer. Two independent witnesses agreeing is much stronger than one confident witness.
+- **Veto vs vote:** the dating rule lets one confident piece far from the whole clip's answer *veto* it, but needs two pieces to *vote* for an answer of their own. Blocking costs only a missed answer; asserting costs a wrong one, so asserting needs more evidence.
+- **Pre-registration:** write down the decision rule (what result means "turn it on") before running the test. Otherwise it's easy to read whatever comes out as support. The guard (D46) was judged this way.
+- **Tolerance follows the source:** a claim's tolerance should match how precise the claim is. YouTube's recorded start is only good to about 20 s, so checking it to 2 s would contradict true claims.

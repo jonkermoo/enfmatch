@@ -10,11 +10,65 @@ Planning decisions from before step 1 (own extraction vs Heaton's, MIT, dropping
 
 ## Open: need your call
 
-Nothing open.
+- **D46: switch the over-half-wild guard on?** By the rule fixed before the fresh run it stays off (it didn't lower wrong answers for 20-minute clips, because the dating rule had already removed them). It did halve them for 5-minute clips and pieces, at no measured cost. Recommendation: switch it on (`check.GUARD = True`), knowing that this relaxes a rule set in advance. Details in D46.
 
 ---
 
 ## Decided 2026-12-04
+
+### D44. How the command dates a clip: the whole clip, checked by its pieces (decided in D40 part 2, 2026-12-04; provisional until the real clips are graded again)
+**The problem (D40, D42):** real recordings carry grid hum only in stretches. A whole 20-minute clip with a non-grid stretch starting inside it was confidently wrong 6-8 % of the time in part 1's sweep: the jump where the tone starts dominates the shape score and fits a jump somewhere else in the month. 5-minute pieces avoid that, but under bursts they are rarely confident (17 %), while the whole cleaned clip often is (80 %). So neither alone works.
+**Options weighed:**
+- **A. Whole clip only** (D42 B as it stands). Simple; keeps the 6-8 % confident wrong answers on clips with a non-grid stretch.
+- **B. Pieces only:** two or more agreeing 5-minute pieces, ignore the whole clip. Safe against the tone edge, but loses most clips with bursts (pieces rarely confident) and every clip under 10 minutes.
+- **C. The whole clip when its pieces don't contradict it, the pieces when they do** (the journal's suggestion; chosen). Exactly:
+  1. Place the whole clip, and each whole 5-minute piece on its own over the whole window (as the edit check already did).
+  2. The whole clip's time is a candidate if it is confident and **no confident piece lands more than 30 s from it**.
+  3. Each group of **two or more confident pieces agreeing on one start** (within 2 s) is a candidate.
+  4. Exactly one candidate (two within 2 s count as one): that is the date. None, or two different ones: "no confident match".
+**Why these numbers:** 2 s is the agreement tolerance the checks already used (D35, D36). 30 s for "contradicts" because cleaned clips sometimes land 2-3 s off (part 1, unexplained) and a piece a few seconds off is the right place, not evidence against it; the edit check, not the dating, is where a few seconds' difference matters. Two pieces because one lone confident piece is wrong about 1 % of the time (D27), while two landing on the same start by luck, among 2.6 million starts in a month, is far rarer.
+**Rule chosen before the fresh run (D46) measured it**, so the run is a test of it, not a tuning.
+**Measured (D46's fresh run, 660 new 20-minute clips, cleaned, guard off; % of clips; absent: % of 1,980 searches of months the clip isn't in):**
+| | Whole clip alone (D42 B) | The rule (D44) |
+|---|---|---|
+| Right (within 1 s) and confident | 45.3 | **51.1** |
+| Right place, 2-3 s off, confident | 2.3 | 2.3 |
+| Confident and elsewhere (over 30 s off) | 0.6 | **0.2** |
+| Absent months passing | 1.5 | 1.4 |
+
+At clear hum (+10 to +30 dB): clips with a non-grid tone go from right 3 % to 57 %, partial tone from 3 % to 60 %, bursts 67 % to 70 %, and the tone clips' confident wrong answers from 3.3 % to 0. Step 4's damage stays at 100 %. The rule never lost a right whole-clip answer (0 of 660 blocked by a lone piece). Pieces never dated a clip in a month it isn't in (0 of 1,980): every absent pass was a whole clip that no piece contradicted, at the rate part 1 measured for cleaned 20-minute clips (1.3 %). The one confident wrong answer left: a "bursts + tone" clip at 0 dB, dated whole, with no confident piece to object.
+**Cost:** one more month search per piece (a 20-minute clip: 5 searches instead of 1; about 2 s more). A single confident piece far away now blocks an otherwise good whole-clip answer: if that piece is a lucky fit, a right answer is lost. Clips under 10 minutes can only be dated whole.
+**Would change if:** the re-graded real clips show the rule blocking answers that are right (then perhaps require the contradicting piece to be backed by a second), or confident wrong answers getting through.
+
+### D45. A stricter edit check: each time needs two pieces (decided in D40 part 2, 2026-12-04; provisional)
+**Why:** D36 called a clip "edited" whenever two confident pieces implied different starts. One confident piece is wrong about 1 % of the time, so a clip with four pieces could be called edited for no reason, and the cleaned Chester stream was: one piece confidently placed elsewhere.
+**Decided:** "edited" needs **two different starts, each backed by at least two agreeing pieces**. One group of two or more, with no other confident piece, is "consistent". Anything else, including a group plus a lone piece that disagrees, is "cannot tell", and the command says how many pieces disagree alone.
+**Rejected:** a higher confidence bar for pieces in the edit check (would also lose real splices, and isn't measured); counting the whole clip as a vote (a spliced clip's whole-clip match means nothing).
+**Cost:** an edit is only caught when at least 10 minutes of the clip sit on each side of it, so a clip needs to be 20 minutes or more, and an insert or cut that leaves one piece on one side goes unseen (a test records this). D36's synthetic splice (10 + 10 minutes) is still caught.
+**Measured (D46's fresh run, the same 660 unedited 20-minute clips):** called "edited" 0.8 % as first built (D36, 5 clips), 0 % with this rule; 0 % of the 1,980 searches in absent months either way. With the guard on: 0.5 % as built, 0 %. Detection of real splices wasn't swept; the 10 + 10 minute splice of the demo and the tests is still caught.
+**Would change if:** real splices shorter than 10 minutes a side matter (then a shorter piece length, which step 4 says is rarely confident).
+
+### D46. The over-half-wild guard (D42 C): decided by a fresh run (decided in D40 part 2, 2026-12-04)
+**What it is:** after the cleanup, if more than half a stretch's readings were dropped as wild, it is never confident: when most of the 31 s window is wild, the median the cleanup trusts is wild too. Built in `check.locate(..., guard=)`, switch `check.GUARD`, command `--guard/--no-guard`.
+**The run (`scripts/agreement_sweep.py`, `scripts/agreement_report.py`):** 1,320 new synthetic clips (new seeds, salt "D46|"; 10 main conditions plus "partial tone", 6 band SNRs, 5 and 20 minutes, 10 each), cleaned as the command does, each placed whole and piece by piece in its own month and three absent months.
+**Rule fixed before the run:** on only if, pooled, wrong-but-confident (more than 30 s off) falls for 5-minute placements and for 20-minute clips dated by D44, and right-and-confident falls by no more than 0.5 points for either.
+**Result (pooled over every condition and band SNR, %):**
+| | Guard off | Guard on |
+|---|---|---|
+| 5-minute clips (660): right and confident | 35.5 | 35.5 |
+| confident and elsewhere | 0.5 | **0.2** |
+| absent months passing | 1.4 | **0.7** |
+| Pieces of 20-minute clips (2,640): right and confident | 38.8 | 38.8 |
+| confident and elsewhere | 0.7 | **0.2** |
+| absent months passing | 0.9 | **0.3** |
+| 20-minute clips dated by D44 (660): right and confident | 51.1 | 51.1 |
+| confident and elsewhere | 0.2 | 0.2 |
+| absent months passing | 1.4 | 1.4 |
+
+Not one right answer lost anywhere. Part 1's held-out estimate for 5-minute pieces (0.9 % to 0.3 % elsewhere) is confirmed on new clips. But for 20-minute clips it changes nothing: the rule already removed the wrong answers the guard catches (a wild piece that lands elsewhere also contradicts the whole clip).
+**Decided by the rule fixed in advance: off** (`check.GUARD = False`; `--guard` turns it on per run). Criterion 1 asked for a fall in 20-minute wrong answers too, and there was none to take.
+**Open for the owner (recommended: on):** the criterion was stricter than the purpose. The aim was "fewer wrong-but-confident answers, no right ones lost", and on 5-minute clips (dated whole, with no pieces to check them) the guard halves wrong answers and false passes for free. Turning it on means relaxing a rule after seeing the result, which is exactly what fixing it in advance was meant to prevent; that's why it's your call, not mine.
+**Also measured, either way:** 5-minute clips' absent passing is 1.4 % without the guard on these new clips (part 1 held out: 0.9 %); 20-minute clips' 1.4-1.5 %. Both a little over the 1 % target. D28 says re-decide "confident" with a bigger measurement before the README: these are part of that measurement.
 
 ### D43. Where the Great Britain project stops (decided by the owner, 2026-12-04)
 **Why now:** the project is past its 1-day estimate, and the first real clips showed grid dating is much weaker on YouTube audio than on synthetic clips. Without a finish line, "one more improvement" can go on forever (**sunk-cost** continuation: carrying on because of what's already spent, not because of what the next step is worth).
@@ -37,6 +91,7 @@ Nothing open.
 
 **Decided (owner, 2026-12-04): B in part 2, then C only if a fresh run (new seeds) confirms the guard.** This was the recommendation. Either way, part 2 must not let a whole clip be confident on its own when its pieces disagree: whole clips with a non-grid stretch that starts or ends inside them were confidently wrong 4-8 % of the time (see D40).
 **Would change if:** the fresh run shows the guard costs right answers or doesn't help (then B alone); or the real clips, graded again, show false matches passing.
+**Done (part 2, 2026-12-04):** the command cleans by default (`--no-cleanup` to compare) and uses the cleaned table, keyed by the curve's length in seconds (`match.CONF_CLEAN_SLOTS`). The guard is built and was measured on a fresh run: off by the rule fixed in advance, and an open question for you (D46).
 **Plan:** part 2 turns the cleanup on in the command with the cleaned-reading thresholds above, keyed by clip length. The guard is built behind a switch, off, and a fresh run with new seeds decides it: on if it cuts wrong-but-confident pieces without costing right answers, otherwise it stays off and B stands alone.
 
 ---
@@ -92,7 +147,7 @@ Nothing open.
 - **Whole clips with a non-grid stretch are not safe on their own.** A 20-minute clip with a tone edge inside was confidently wrong (elsewhere) 6-8 % of the time at clear hum; the jump where the tone starts dominates the shape score and fits a jump somewhere else. Pieces that agree (part 2) are the remedy.
 - **The cleanup costs nothing on step 4's damage** at clear hum, helps at 0 dB (20-minute clips right 70 % to 100 % for noise only), and can't see the tone: a smooth tone isn't wild, so it isn't dropped.
 - **It needs its own thresholds** (D42, open). With D27's table, cleaned 20-minute clips with bursts were confident and 2-3 s off 4 % of the time; harmless for dating, but the table wasn't measured for them.
-**Next:** D42 (your call), then part 2.
+**Part 2 done (2026-12-04):** dating by agreeing pieces (D44), the stricter edit check (D45), `--tolerance` (default 2 s), the cleanup on in the command (D42 B), the guard measured (D46). The ".webm shows nan s" display bug is fixed. Next: grade the real clips again (D43 step 2), with `--tolerance 30` for their YouTube claims.
 
 ---
 

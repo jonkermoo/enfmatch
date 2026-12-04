@@ -4,11 +4,14 @@
     enfmatch clip.m4a --date 2026-06-17
     enfmatch clip.m4a --claim "2026-06-10 14:40"        # checks the claim too
     enfmatch clip.m4a --month 2026-06 --json
+    enfmatch clip.m4a --claim "2026-09-18 10:40:50" --tolerance 30   # YouTube
 
-It reads the file, extracts the hum, searches the window for where the hum's
-frequency curve fits NESO's log, and answers three questions: when (or "no
-confident match"), whether a claimed time holds up (D35), and whether the
-clip's 5-minute segments agree with each other (D36).
+It reads the file, extracts the hum, drops wild readings (the cleanup, D42 B),
+searches the window for where the hum's frequency curve fits NESO's log, and
+answers three questions: when (the whole clip, unless a confident 5-minute
+piece lands elsewhere, or two pieces that agree, D44; else "no confident
+match"), whether a claimed time holds up (D35), and whether the clip's
+5-minute pieces agree with each other (D36, D45).
 
 The window must be named. D27's confidence threshold was measured for a
 one-month search; a longer search gives a wrong stretch more chances to fit
@@ -29,13 +32,17 @@ import pandas as pd
 from enfmatch.audio import DECODE_FS, load_audio, probe
 from enfmatch.check import (
     AGREE_S,
+    CONTRADICT_S,
+    GUARD,
     SEGMENT_S,
     ClaimCheck,
+    Dating,
     EditCheck,
+    Readings,
     Span,
     check_claim,
     check_edits,
-    locate,
+    date_clip,
 )
 from enfmatch.extract import extract_best_harmonic
 from enfmatch.match import Located
@@ -94,43 +101,73 @@ def located_json(loc: Located) -> dict:
         "r": round(m.score, 4),
         "r_best_wrong": None if np.isnan(m.wrong_score) else round(m.wrong_score, 4),
         "confidence": None if np.isnan(m.confidence) else round(m.confidence, 3),
-        "confident": m.confident,
+        "confident": loc.confident,
+        "guarded": loc.guarded,
+        "threshold_z": None if np.isinf(m.threshold) else round(m.threshold, 3),
         "n_valid": m.n_valid,
     }
 
 
 def report_text(
-    path: Path, info, enf, span: Span, found: Located,
+    path: Path, info, enf, rd: Readings, span: Span, dating: Dating,
     claim: ClaimCheck | None, edits: EditCheck | None,
 ) -> str:  # fmt: skip
+    found = dating.whole
     m = found.match
     snr = float(np.nanmedian(enf.snr_db))
+    # Some containers (.webm) don't state a duration; the readings still say.
+    dur = (
+        f"{info.duration_s:.0f} s"
+        if np.isfinite(info.duration_s)
+        else f"about {len(enf.freq) + enf.window_s - 1} s"
+    )
+    clean = (
+        f"cleanup on: {100 * rd.wild_share:.0f} % of readings dropped as wild"
+        if rd.cleaned
+        else "cleanup off"
+    )
     lines = [
         f"enfmatch {path.name}",
         (
-            f"  audio:   {info.duration_s:.0f} s, {info.codec} "
+            f"  audio:   {dur}, {info.codec} "
             f"{info.sample_rate} Hz, {info.channels} channel(s)"
         ),
         (
             f"  hum:     used {50 * enf.harmonic} Hz, median peak SNR {snr:.1f} dB "
-            f"({YARDSTICK})"
+            f"({YARDSTICK}); {clean}"
         ),
         (
             f"  search:  {span.start:%Y-%m-%d %H:%M} to {span.end:%Y-%m-%d %H:%M}"
             " UTC, UK grid (NESO 1 s frequency log)"
         ),
         (
-            f"  best:    {uk(found.time)}, r = {m.score:.3f}, "
+            f"  whole:   {uk(found.time)}, r = {m.score:.3f}, "
             f"confidence {m.confidence:.2f} (1.00 or more is confident)"
+            + (" but over half its readings were wild" if found.guarded else "")
         ),
     ]
-    if m.confident:
-        lines.append(f"  answer:  recorded starting {uk(found.time)}")
+    if dating.confident:
+        why = (
+            f"the whole clip, {dating.backing} piece(s) agreeing, none against"
+            if dating.basis == "whole clip"
+            else f"{dating.backing} 5-minute pieces agree"
+        )
+        lines.append(f"  answer:  recorded starting {uk(dating.time)} ({why})")
+    elif dating.basis == "pieces disagree":
+        lines.append(
+            "  answer:  no confident match (the whole clip and its pieces "
+            "point to different times)"
+        )
     else:
         lines.append(
             "  answer:  no confident match (too little hum, too short, "
             "or recorded outside the search window)"
         )
+        if m.confident:
+            lines.append(
+                "           (the whole clip fit confidently, but a confident "
+                f"piece landed over {CONTRADICT_S} s away)"
+            )
     if claim is not None:
         r = (
             "outside the search"
@@ -138,8 +175,10 @@ def report_text(
             else f"{claim.r_at_claim:.3f}"
         )
         why = {
-            "supported": f"the best match is {gap(claim.error_s)} from it",
-            "contradicted": f"the clip fits {gap(claim.error_s)} from it instead",
+            "supported": f"the clip dates {gap(claim.error_s)} from it "
+            f"(tolerance {claim.tolerance_s:g} s)",
+            "contradicted": f"the clip dates {gap(claim.error_s)} from it instead "
+            f"(tolerance {claim.tolerance_s:g} s)",
             "inconclusive": "no confident match, so the clip can't say",
         }[claim.verdict]
         lines.append(
@@ -160,9 +199,13 @@ def edits_text(edits: EditCheck) -> str:
     if edits.verdict == "consistent":
         return head + f" (all agree within {AGREE_S} s)"
     if edits.verdict == "cannot tell":
-        return (
-            head
-            + " (needs two confident segments; clips under 10 min can't be checked)"
+        if edits.lone and edits.n_confident >= 2:
+            return head + (
+                f" ({len(edits.lone)} confident piece(s) disagree alone; "
+                "'edited' needs two pieces backing each time)"
+            )
+        return head + (
+            " (needs two confident segments; clips under 10 min can't be checked)"
         )
     out = [head + f": audio from {len(edits.groups)} different times"]
     for g in edits.groups:
@@ -192,6 +235,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="'YYYY-MM-DD HH:MM[:SS]' (UK time; end with Z for UTC): check this "
         "claimed start; searches its month unless --month or --date is given",
     )
+    ap.add_argument(
+        "--tolerance",
+        type=float,
+        default=AGREE_S,
+        metavar="SECONDS",
+        help=f"how far the date may be from --claim and still support it "
+        f"(default {AGREE_S}; YouTube's recorded live start needs about 30)",
+    )
+    ap.add_argument(
+        "--no-cleanup",
+        action="store_true",
+        help="match the readings as extracted, with D27's thresholds (D42)",
+    )
+    ap.add_argument(
+        "--guard",
+        action=argparse.BooleanOptionalAction,
+        default=GUARD,
+        help="never confident when over half the readings were wild (D42 C, D46)",
+    )
     ap.add_argument("--no-edits", action="store_true", help="skip the segment check")
     ap.add_argument("--json", action="store_true", help="print JSON instead of text")
     ap.add_argument(
@@ -212,6 +274,8 @@ def main(argv: list[str] | None = None) -> int:
         args.claimed = parse_time(args.claim) if args.claim else None
     except ValueError as exc:
         ap.error(f"--claim: {exc}")
+    if args.tolerance < 0:
+        ap.error("--tolerance must be 0 or more seconds")
     if not (args.month or args.date or args.claimed is not None):
         ap.error("say where to search: --month, --date or --claim")
     ref_dir = args.ref_dir or Path(
@@ -225,16 +289,19 @@ def main(argv: list[str] | None = None) -> int:
     try:
         info = probe(args.file)
         enf = extract_best_harmonic(load_audio(args.file), DECODE_FS)
+        rd = Readings.of(enf, cleanup=not args.no_cleanup)
         start, end = window(args)
         end = pad_end(ref_dir, end, pd.Timedelta(seconds=len(enf.freq) + 1))
         span = Span.load(ref_dir, start, end)
-        found = locate(enf.freq, span)
+        dating = date_clip(rd, span, guard=args.guard)
         claim = (
-            check_claim(enf.freq, span, args.claimed, found=found)
+            check_claim(rd, span, args.claimed, args.tolerance, dating=dating)
             if args.claimed is not None
             else None
         )
-        edits = None if args.no_edits else check_edits(enf.freq, span)
+        edits = (
+            None if args.no_edits else check_edits(rd, span, segments=dating.segments)
+        )
     except (ValueError, FileNotFoundError, OSError) as exc:
         print(f"enfmatch: {exc}", file=sys.stderr)
         return 1
@@ -244,14 +311,24 @@ def main(argv: list[str] | None = None) -> int:
             "file": str(args.file),
             "harmonic_hz": 50 * enf.harmonic,
             "median_peak_snr_db": round(float(np.nanmedian(enf.snr_db)), 2),
+            "cleanup": rd.cleaned,
+            "wild_share": round(rd.wild_share, 4),
+            "guard": args.guard,
             "search_utc": [span.start.isoformat(), span.end.isoformat()],
-            "best": located_json(found),
+            "best": located_json(dating.whole),
+            "dated": {
+                "time_utc": None if dating.time is None else dating.time.isoformat(),
+                "basis": dating.basis,
+                "pieces_agreeing": dating.backing,
+                "pieces_against": dating.dissent,
+            },
         }
         if claim is not None:
             out["claim"] = {
                 "claimed_utc": claim.claimed.isoformat(),
                 "verdict": claim.verdict,
                 "error_s": claim.error_s,
+                "tolerance_s": claim.tolerance_s,
                 "r_at_claim": None
                 if np.isnan(claim.r_at_claim)
                 else round(claim.r_at_claim, 4),
@@ -271,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
             }
         print(json.dumps(out, indent=2))
     else:
-        print(report_text(args.file, info, enf, span, found, claim, edits))
+        print(report_text(args.file, info, enf, rd, span, dating, claim, edits))
     return 0
 
 

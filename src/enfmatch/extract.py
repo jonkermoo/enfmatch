@@ -193,14 +193,24 @@ def clean(
     If wild readings are the majority of a window, the median is wild too,
     and this can't help: it keeps the wrong ones and drops the right ones.
     """
-    med = running_median(enf.freq, window_s)
-    with np.errstate(invalid="ignore"):
-        wild = np.abs(enf.freq - med) > max_dev_hz
+    wild = wild_mask(enf.freq, window_s=window_s, max_dev_hz=max_dev_hz)
     return replace(
         enf,
         freq=np.where(wild, np.nan, enf.freq),
         snr_db=np.where(wild, np.nan, enf.snr_db),
     )
+
+
+def wild_mask(
+    freq: np.ndarray,
+    *,
+    window_s: int = CLEAN_WINDOW_S,
+    max_dev_hz: float = CLEAN_MAX_DEV_HZ,
+) -> np.ndarray:
+    """True for each reading `clean` would drop (see there)."""
+    med = running_median(freq, window_s)
+    with np.errstate(invalid="ignore"):
+        return np.abs(np.asarray(freq, dtype=np.float64) - med) > max_dev_hz
 
 
 def wild_share(enf: Enf, **kw) -> float:
@@ -225,8 +235,9 @@ def extract_best_harmonic(
     exactly h times as much as the fundamental, and every Enf reports the
     fundamental, so any of them gives the same curve. The choice is the
     highest median peak SNR over the readings (D26). With cleanup, wild
-    readings in the chosen harmonic are then dropped (`clean`, D40); off by
-    default, because the confidence thresholds were measured without it.
+    readings in the chosen harmonic are then dropped (`clean`, D40). Off by
+    default here, because matching cleaned readings needs the thresholds
+    measured for them (D42); the command cleans through `check.Readings`.
     """
     x = np.asarray(x, dtype=np.float64)
     x, fs = to_work_rate(x, fs)  # once, not per harmonic

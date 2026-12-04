@@ -93,11 +93,15 @@ def one_clip(task: tuple[str, int, int, int, bool]) -> list[dict]:
                  "search": "clip", "failed": f"{type(e).__name__}: {e}"}]  # fmt: skip
 
 
-def _one_clip(task: tuple[str, int, int, int, bool]) -> list[dict]:
-    cond, snr, length, rep, level = task
+def make_clip(cond: str, snr: int, length: int, rep: int, salt: str = ""):
+    """Build one damaged synthetic clip and extract its readings.
+
+    Returns (raw Enf, clip_info, tone stretches, rng). salt "" gives the clips
+    of every sweep so far; any other salt gives fresh ones (D46).
+    """
     # crc32, not hash(): Python randomises hash() per process, which would
     # make every run (and every worker) draw different clips.
-    seed = zlib.crc32(f"{cond}|{snr}|{length}|{rep}".encode())
+    seed = zlib.crc32(f"{salt}{cond}|{snr}|{length}|{rep}".encode())
     rng = np.random.default_rng(seed)
     ms = months()
     names = sorted(ms)
@@ -155,6 +159,15 @@ def _one_clip(task: tuple[str, int, int, int, bool]) -> list[dict]:
         "harmonic": raw.harmonic, "peak_snr_db": float(np.nanmedian(raw.snr_db)),
         "extract_s": t_extract,
     }  # fmt: skip
+    return raw, clip_info, tone, rng
+
+
+def _one_clip(task: tuple[str, int, int, int, bool]) -> list[dict]:
+    cond, snr, length, rep, level = task
+    raw, clip_info, _, rng = make_clip(cond, snr, length, rep)
+    ms = months()
+    names = sorted(ms)
+    month = clip_info["month"]
     # The same absent months for the cleaned and uncleaned readings.
     others = [m for m in names if m != month]
     absent = [str(m) for m in rng.choice(others, N_ABSENT, replace=False)]

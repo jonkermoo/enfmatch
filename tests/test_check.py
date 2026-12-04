@@ -9,7 +9,7 @@ Guard tests (D24 sabotage-checked, see the journal):
   segments split at the join; an unedited clip gives *consistent* (each
   segment's start in the clip must be subtracted, or every clip looks edited).
 
-They run on a fake month of grid-like frequency in a temporary folder, using
+They run on a fake month (the `june` fixture, conftest.py) of grid-like frequency in a temporary folder, using
 curves (reference plus reading noise) for speed; the command-line test goes
 through a real audio file and needs ffmpeg.
 """
@@ -21,9 +21,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from scipy import signal
 
-from enfmatch.check import Span, check_claim, check_edits, locate, segment_starts
+from enfmatch.check import check_claim, check_edits, locate, segment_starts
 from enfmatch.cli import main
 from enfmatch.degrade import have_ffmpeg
 from enfmatch.reference import pad_end
@@ -36,18 +35,6 @@ DAY = 86_400
 
 def at(seconds: int) -> pd.Timestamp:
     return JUNE + pd.Timedelta(seconds=seconds)
-
-
-@pytest.fixture(scope="module")
-def june(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, np.ndarray, Span]:
-    """A fake June 2021 of grid-like wander (as in test_search), saved as a month."""
-    rng = np.random.default_rng(66)
-    f = 50.0 + signal.lfilter([1.0], [1.0, -0.997], rng.normal(0, 0.004, N_JUNE))
-    f = (np.round(f / 0.001) * 0.001).astype(np.float32)
-    d = tmp_path_factory.mktemp("june")
-    np.save(d / "2021-06.npy", f)
-    span = Span.load(d, JUNE, JUNE + pd.Timedelta(days=30))
-    return d, f.astype(np.float64), span
 
 
 def readings(f: np.ndarray, start: int, n: int, seed: int = 0) -> np.ndarray:
@@ -104,11 +91,22 @@ def test_two_times_joined_are_caught_at_the_join(june) -> None:
 
 def test_a_cut_out_stretch_is_caught(june) -> None:
     _, f, span = june
-    x = readings(f, T1, 1200)
-    cut = np.concatenate([x[:300], x[600:]])  # minutes 5-10 removed
+    x = readings(f, T1, 1500)
+    cut = np.concatenate([x[:600], x[900:]])  # minutes 10-15 removed
     e = check_edits(cut, span)
     assert e.verdict == "edited"
     assert sorted(g[0].implied_start for g in e.groups) == [at(T1), at(T1 + 300)]
+
+
+def test_one_piece_alone_is_not_enough_to_call_an_edit(june) -> None:
+    """D45: each time needs two pieces. A cut that leaves one piece on one side
+    is the price: indistinguishable from one lucky fit (Chester's false alarm)."""
+    _, f, span = june
+    x = readings(f, T1, 1200)
+    cut = np.concatenate([x[:300], x[600:]])  # minutes 5-10 removed: 1 + 2 pieces
+    e = check_edits(cut, span)
+    assert e.n_confident == 3 and len(e.lone) == 1
+    assert e.verdict == "cannot tell"
 
 
 def test_short_clip_cannot_be_checked_for_edits(june) -> None:

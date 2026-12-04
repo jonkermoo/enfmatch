@@ -44,6 +44,15 @@ CONF_Z = (0.546, 0.317, 0.246, 0.193, 0.196, 0.189)  # 99th percentile margin
 # Clips with fewer readings than this (about 2 minutes) are never confident:
 # at 30-60 s no right answer cleared the threshold, but 1-2 % of wrong ones did.
 MIN_CONFIDENT_READINGS = 105
+# Cleaned readings (D42 B, measured in D40 part 1 on 3,600 synthetic clips with
+# realistic damage). The cleanup (extract.clean) leaves fewer, smoother
+# readings, so a lucky fit in the wrong month scores higher and the bar must be
+# higher. How many readings survive varies with the damage, so this table is
+# keyed by the clip's length in reading slots (len of the curve, one per
+# second: a 5-minute clip gives 301, a 5-minute piece of a longer clip 300),
+# not by its valid readings. 30 s and 1 min clips stay "never".
+CONF_CLEAN_SLOTS = (120, 300, 600, 1200)  # 2, 5, 10, 20 minute clips
+CONF_CLEAN_Z = (0.370, 0.256, 0.194, 0.173)
 
 
 @dataclass(frozen=True)
@@ -54,6 +63,8 @@ class Match:
     wrong_score: float
     scores: np.ndarray  # r for every offset 0 .. len(ref) - len(clip), NaN = not scored
     n_valid: int  # the clip's valid readings
+    n_slots: int = 0  # the curve's length, valid or not (keys the cleaned table)
+    cleaned: bool = False  # readings went through the cleanup: use D42's table
 
     @property
     def margin(self) -> float:
@@ -66,7 +77,20 @@ class Match:
 
         1.0 is the threshold: at or above it, the match is confident.
         """
-        return float(confidence(self.score, self.wrong_score, self.n_valid))
+        return float(
+            confidence(
+                self.score,
+                self.wrong_score,
+                self.n_valid,
+                cleaned=self.cleaned,
+                n_slots=self.n_slots,
+            )
+        )
+
+    @property
+    def threshold(self) -> float:
+        """The Fisher-z margin this match had to beat (inf: never confident)."""
+        return float(confidence_threshold(self.n_valid, self.cleaned, self.n_slots))
 
     @property
     def confident(self) -> bool:
@@ -81,21 +105,31 @@ def fisher_margin(r_best, r_wrong):
     )
 
 
-def confidence_threshold(n_valid):
-    """The Fisher-z margin a clip with n_valid readings must beat (D27).
+def confidence_threshold(n_valid, cleaned: bool = False, n_slots=None):
+    """The Fisher-z margin a clip must beat.
 
-    Below MIN_CONFIDENT_READINGS (about a 2 minute clip) nothing is confident;
-    above the largest measured count the last value holds (it had levelled off).
+    Uncleaned readings (D27): keyed by the valid readings. Below
+    MIN_CONFIDENT_READINGS (about a 2 minute clip) nothing is confident; above
+    the largest measured count the last value holds (it had levelled off).
+    Cleaned readings (D42 B): keyed by the curve's length in slots (n_slots),
+    interpolated on a log scale the same way; under 2 minutes, never.
     """
+    if cleaned:
+        if n_slots is None:
+            raise ValueError("cleaned readings need n_slots (the curve's length)")
+        s = np.asarray(n_slots, dtype=np.float64)
+        z = np.interp(np.log(np.maximum(s, 1)), np.log(CONF_CLEAN_SLOTS), CONF_CLEAN_Z)
+        return np.where(s < CONF_CLEAN_SLOTS[0], np.inf, z)
     n = np.asarray(n_valid, dtype=np.float64)
     z = np.interp(np.log(np.maximum(n, 1)), np.log(CONF_N), CONF_Z)
     return np.where(n < MIN_CONFIDENT_READINGS, np.inf, z)
 
 
-def confidence(r_best, r_wrong, n_valid):
+def confidence(r_best, r_wrong, n_valid, cleaned: bool = False, n_slots=None):
     """Fisher-z margin / threshold: >= 1 means confident (works on arrays)."""
     m = fisher_margin(r_best, r_wrong)
-    return np.where(np.isnan(r_wrong), np.nan, m / confidence_threshold(n_valid))
+    thr = confidence_threshold(n_valid, cleaned, n_slots)
+    return np.where(np.isnan(r_wrong), np.nan, m / thr)
 
 
 def _xcorr(ref: np.ndarray, clip: np.ndarray) -> np.ndarray:
@@ -163,7 +197,9 @@ def gate(r: np.ndarray, gap: np.ndarray, level_tol: float | None) -> np.ndarray:
         return np.where(np.abs(gap) <= level_tol, r, np.nan)
 
 
-def best_of(scores: np.ndarray, n_valid: int) -> Match:
+def best_of(
+    scores: np.ndarray, n_valid: int, n_slots: int = 0, cleaned: bool = False
+) -> Match:
     """The best offset and the best one more than WRONG_GAP_S away."""
     if np.isnan(scores).all():
         raise ValueError("no offset had enough valid seconds to score")
@@ -175,7 +211,7 @@ def best_of(scores: np.ndarray, n_valid: int) -> Match:
     else:
         w = int(np.nanargmax(wrong))
         ws = float(wrong[w])
-    return Match(best, float(scores[best]), w, ws, scores, n_valid)
+    return Match(best, float(scores[best]), w, ws, scores, n_valid, n_slots, cleaned)
 
 
 def match(
@@ -183,15 +219,17 @@ def match(
     ref: np.ndarray,
     min_valid: float = MIN_VALID,
     level_tol: float | None = None,
+    cleaned: bool = False,
 ) -> Match:
     """Best offset of clip in ref, plus the best wrong offset (> 60 s away).
 
     With level_tol (Hz), only offsets where the clip's average frequency is
-    within level_tol of the reference's are considered (D38).
+    within level_tol of the reference's are considered (D38). cleaned says
+    the readings went through the cleanup, so D42's thresholds apply.
     """
     r, gap = score_and_level(clip, ref, min_valid)
     n_valid = int((~np.isnan(np.asarray(clip, dtype=np.float64))).sum())
-    return best_of(gate(r, gap, level_tol), n_valid)
+    return best_of(gate(r, gap, level_tol), n_valid, len(clip), cleaned)
 
 
 @dataclass(frozen=True)
@@ -200,6 +238,12 @@ class Located:
 
     match: Match
     span_start: pd.Timestamp  # UTC time of reference element 0
+    guarded: bool = False  # vetoed by the over-half-wild guard (check.py, D42 C)
+
+    @property
+    def confident(self) -> bool:
+        """The match clears its threshold and no guard vetoed it."""
+        return self.match.confident and not self.guarded
 
     @property
     def time(self) -> pd.Timestamp:
@@ -213,6 +257,7 @@ def search(
     start: pd.Timestamp,
     end: pd.Timestamp,
     min_valid: float = MIN_VALID,
+    cleaned: bool = False,
 ) -> Located:
     """Find where clip's readings started, searching UTC [start, end).
 
@@ -222,4 +267,4 @@ def search(
     one-month searches; much longer spans give more chances of a lucky fit.
     """
     t0, ref = load_span(ref_dir, start, end)
-    return Located(match(clip, ref, min_valid), t0)
+    return Located(match(clip, ref, min_valid, cleaned=cleaned), t0)

@@ -40,7 +40,14 @@ import numpy as np
 import pandas as pd
 
 from enfmatch.audio import DECODE_FS, load_audio
-from enfmatch.check import SEGMENT_S, Span, check_claim, check_edits, locate
+from enfmatch.check import (
+    SEGMENT_S,
+    Readings,
+    Span,
+    check_claim,
+    check_edits,
+    date_clip,
+)
 from enfmatch.degrade import add_noise, to_int16
 from enfmatch.extract import extract_best_harmonic
 from enfmatch.reference import load_span, pad_end, uk_to_utc
@@ -192,11 +199,14 @@ def fig_splice(freq, span: Span, e, title: str, path: Path) -> None:
     plt.close(fig)
 
 
-def enf_of(path: Path) -> np.ndarray:
+def enf_of(path: Path) -> Readings:
+    """The readings as the command uses them: cleaned (D42 B)."""
     e = extract_best_harmonic(load_audio(path), DECODE_FS)
+    rd = Readings.of(e, cleanup=True)
     print(f"  {path.name}: hum at {50 * e.harmonic} Hz, "
-          f"median peak SNR {np.nanmedian(e.snr_db):.1f} dB")  # fmt: skip
-    return e.freq
+          f"median peak SNR {np.nanmedian(e.snr_db):.1f} dB, "
+          f"{100 * rd.wild_share:.0f} % wild")  # fmt: skip
+    return rd
 
 
 def run_cli(path: Path, *args: str) -> None:
@@ -229,25 +239,29 @@ def main() -> None:
     true = uk_to_utc(clips[args.clip]["start_uk"])
     wrong = uk_to_utc(args.wrong)
     print(f"[{mode}] {args.clip}: recorded from {uk(true)}; false claim {uk(wrong)}")
-    a, b = enf_of(paths[0]), enf_of(paths[1])
+    ra, rb = enf_of(paths[0]), enf_of(paths[1])
+    a, b = ra.freq, rb.freq
     span = month_span(true, max(len(a), len(b)))
 
-    loc = locate(a, span)
+    dating = date_clip(ra, span)  # the command's rule (D44)
+    loc = dating.whole
     m = loc.match
     print(f"\n1. Match: found {uk(loc.time)}, {(loc.time - true).total_seconds():+.0f} s "
           f"from the asked start; r {m.score:.3f}, confidence {m.confidence:.2f} "
-          f"({'confident' if m.confident else 'NOT confident'})")  # fmt: skip
+          f"({'confident' if loc.confident else 'NOT confident'}); dated by "
+          f"{dating.basis}, {dating.backing} piece(s) agreeing")  # fmt: skip
     fig_match(a, span, loc, f"{args.clip} ({mode}): found {uk(loc.time)}, "
               f"confidence {m.confidence:.1f}", out / "match.png")  # fmt: skip
 
-    c = check_claim(a, span, wrong, found=loc)
+    c = check_claim(ra, span, wrong, dating=dating)
     print(f"2. Claim {uk(wrong)}: {c.verdict.upper()} "
           f"(found {c.error_s / 86_400:+.2f} days from it; r at the claim "
           f"{c.r_at_claim:.3f})")  # fmt: skip
     fig_claim(span, c, out / "claim.png")
 
     joined = np.concatenate([a[:600], b[600:1200]])
-    e = check_edits(joined, span)
+    wild = np.concatenate([ra.wild[:600], rb.wild[600:1200]])
+    e = check_edits(Readings(joined, wild), span)
     print(f"3. Splice (ENF curves: {args.clip} minutes 0-10 + {args.splice_with} "
           f"minutes 10-20): {e.verdict.upper()}")  # fmt: skip
     for g in e.groups:
